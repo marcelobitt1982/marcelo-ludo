@@ -12,10 +12,11 @@
     <header class="top-bar">
       <h1>MARCELO <span>LUDO</span></h1>
       <div class="controls">
-        <select id="playerCount" aria-label="Número de jogadores">
-          <option value="2">2 Jog.</option>
-          <option value="3">3 Jog.</option>
-          <option value="4" selected>4 Jog.</option>
+        <select id="gameMode" aria-label="Modo de jogo">
+          <option value="bot" selected>Solo vs Robô</option>
+          <option value="2">2 Jogadores</option>
+          <option value="3">3 Jogadores</option>
+          <option value="4">4 Jogadores</option>
         </select>
         <button id="restartBtn" class="btn-secondary" type="button">Reiniciar</button>
       </div>
@@ -30,7 +31,7 @@
         <div class="hud-top">
           <div class="turn-card" id="turnCard">
             <span class="turn-label">Vez de</span>
-            <strong id="currentPlayerName">Vermelho</strong>
+            <strong id="currentPlayerName">Você (Vermelho)</strong>
           </div>
 
           <div class="dice-box">

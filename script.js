@@ -23,7 +23,7 @@ const SAFE_INDICES = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
 const PLAYERS_CONFIG = [
   {
     id: "red",
-    name: "Vermelho",
+    defaultName: "Vermelho",
     colorHex: "#ff2e63",
     startIndex: 0,
     yardCells: [[2, 2], [2, 3], [3, 2], [3, 3]],
@@ -31,7 +31,7 @@ const PLAYERS_CONFIG = [
   },
   {
     id: "green",
-    name: "Verde",
+    defaultName: "Verde",
     colorHex: "#00e676",
     startIndex: 13,
     yardCells: [[2, 11], [2, 12], [3, 11], [3, 12]],
@@ -39,7 +39,7 @@ const PLAYERS_CONFIG = [
   },
   {
     id: "yellow",
-    name: "Amarelo",
+    defaultName: "Amarelo",
     colorHex: "#ffd600",
     startIndex: 26,
     yardCells: [[11, 11], [11, 12], [12, 11], [12, 12]],
@@ -47,7 +47,7 @@ const PLAYERS_CONFIG = [
   },
   {
     id: "blue",
-    name: "Azul",
+    defaultName: "Azul",
     colorHex: "#00b0ff",
     startIndex: 39,
     yardCells: [[11, 2], [11, 3], [12, 2], [12, 3]],
@@ -61,7 +61,7 @@ const boardEl = document.getElementById("board");
 const diceEl = document.getElementById("dice");
 const rollBtn = document.getElementById("rollBtn");
 const restartBtn = document.getElementById("restartBtn");
-const playerCountSelect = document.getElementById("playerCount");
+const gameModeSelect = document.getElementById("gameMode");
 const currentPlayerNameEl = document.getElementById("currentPlayerName");
 const turnCardEl = document.getElementById("turnCard");
 const statusMsgEl = document.getElementById("statusMsg");
@@ -72,16 +72,17 @@ let currentPlayerIdx = 0;
 let diceValue = null;
 let phase = "ROLL";
 let diceInterval = null;
-let stepTimeout = null;
+let actionTimeout = null;
+let lastMovedTokenId = null;
 
 function clearTimers() {
   if (diceInterval) {
     clearInterval(diceInterval);
     diceInterval = null;
   }
-  if (stepTimeout) {
-    clearTimeout(stepTimeout);
-    stepTimeout = null;
+  if (actionTimeout) {
+    clearTimeout(actionTimeout);
+    actionTimeout = null;
   }
 }
 
@@ -105,6 +106,52 @@ function canTokenMove(token, roll) {
   if (token.progress === FINISH_STEP) return false;
   if (token.progress === -1) return roll === 6;
   return token.progress + roll <= FINISH_STEP;
+}
+
+function willCaptureAt(player, nextProgress) {
+  if (nextProgress < 0 || nextProgress >= TRACK_LENGTH) return false;
+  const targetGlobalIdx = getGlobalTrackIndex(player, nextProgress);
+  if (SAFE_INDICES.has(targetGlobalIdx)) return false;
+
+  return tokens.some((other) => {
+    if (other.playerId === player.id) return false;
+    if (other.progress < 0 || other.progress >= TRACK_LENGTH) return false;
+    const otherPlayer = activePlayers.find((p) => p.id === other.playerId);
+    return getGlobalTrackIndex(otherPlayer, other.progress) === targetGlobalIdx;
+  });
+}
+
+function scoreBotMove(player, token, roll) {
+  const nextProgress = token.progress === -1 && roll === 6 ? 0 : token.progress + roll;
+  let score = 0;
+
+  if (nextProgress === FINISH_STEP) score += 120;
+  if (willCaptureAt(player, nextProgress)) score += 100;
+  if (token.progress === -1 && roll === 6) score += 80;
+
+  if (nextProgress >= 0 && nextProgress < TRACK_LENGTH) {
+    const gIdx = getGlobalTrackIndex(player, nextProgress);
+    if (SAFE_INDICES.has(gIdx)) score += 35;
+  }
+
+  if (nextProgress >= TRACK_LENGTH) score += 45;
+  score += nextProgress;
+  return score;
+}
+
+function chooseBotToken(player, validTokens, roll) {
+  let bestToken = validTokens[0];
+  let bestScore = -Infinity;
+
+  validTokens.forEach((t) => {
+    const s = scoreBotMove(player, t, roll);
+    if (s > bestScore) {
+      bestScore = s;
+      bestToken = t;
+    }
+  });
+
+  return bestToken;
 }
 
 function buildBoardGrid() {
@@ -158,7 +205,7 @@ function render() {
   turnCardEl.style.borderLeftColor = currentPlayer.colorHex;
 
   const movableIds = new Set();
-  if (phase === "MOVE" && diceValue !== null) {
+  if (phase === "MOVE" && !currentPlayer.isBot && diceValue !== null) {
     tokens
       .filter((t) => t.playerId === currentPlayer.id && canTokenMove(t, diceValue))
       .forEach((t) => movableIds.add(t.id));
@@ -172,26 +219,50 @@ function render() {
     const el = document.createElement("div");
     el.className = `token ${player.id}`;
     el.dataset.tokenId = token.id;
+
+    if (token.id === lastMovedTokenId && phase === "ANIMATING") {
+      el.classList.add("step-pop");
+    }
     if (movableIds.has(token.id)) {
       el.classList.add("movable");
     }
     cell.appendChild(el);
   });
 
-  rollBtn.disabled = phase !== "ROLL";
+  const canHumanRoll = phase === "ROLL" && !currentPlayer.isBot;
+  rollBtn.disabled = !canHumanRoll;
+}
+
+function scheduleBotTurnIfNeeded() {
+  const p = activePlayers[currentPlayerIdx];
+  if (!p || !p.isBot || phase !== "ROLL") return;
+
+  actionTimeout = setTimeout(() => {
+    rollDice();
+  }, 520);
 }
 
 function nextTurn(bonusRoll = false) {
   diceValue = null;
+  lastMovedTokenId = null;
   if (!bonusRoll) {
     currentPlayerIdx = (currentPlayerIdx + 1) % activePlayers.length;
   }
   phase = "ROLL";
   const p = activePlayers[currentPlayerIdx];
-  statusMsgEl.textContent = bonusRoll
-    ? `${p.name} ganhou nova jogada! Toque em Rolar Dado.`
-    : `Vez de ${p.name}. Toque em Rolar Dado.`;
+
+  if (p.isBot) {
+    statusMsgEl.textContent = bonusRoll
+      ? `${p.name} ganhou bônus e vai rolar de novo...`
+      : `Vez de ${p.name}...`;
+  } else {
+    statusMsgEl.textContent = bonusRoll
+      ? `${p.name} ganhou nova jogada! Toque em Rolar Dado.`
+      : `Vez de ${p.name}. Toque em Rolar Dado.`;
+  }
+
   render();
+  scheduleBotTurnIfNeeded();
 }
 
 function checkCapture(movedToken, movedPlayer) {
@@ -223,6 +294,7 @@ function finishTokenMove(token, player, rolledSix) {
 
   if (checkWinner(player)) {
     phase = "GAMEOVER";
+    lastMovedTokenId = null;
     statusMsgEl.textContent = `🏆 ${player.name} venceu o Marcelo Ludo!`;
     render();
     return;
@@ -239,17 +311,20 @@ function finishTokenMove(token, player, rolledSix) {
 }
 
 function moveToken(token) {
-  if (phase !== "MOVE" || diceValue === null) return;
+  if ((phase !== "MOVE" && phase !== "BOT_THINKING") || diceValue === null) return;
   const player = activePlayers[currentPlayerIdx];
   if (token.playerId !== player.id || !canTokenMove(token, diceValue)) return;
 
   phase = "ANIMATING";
+  lastMovedTokenId = token.id;
   const rolledSix = diceValue === 6;
 
   if (token.progress === -1 && rolledSix) {
     token.progress = 0;
     render();
-    finishTokenMove(token, player, rolledSix);
+    actionTimeout = setTimeout(() => {
+      finishTokenMove(token, player, rolledSix);
+    }, 150);
     return;
   }
 
@@ -262,7 +337,7 @@ function moveToken(token) {
     token.progress += 1;
     stepsLeft -= 1;
     render();
-    stepTimeout = setTimeout(stepOnce, 120);
+    actionTimeout = setTimeout(stepOnce, 95);
   }
 
   stepOnce();
@@ -281,7 +356,7 @@ function rollDice() {
     diceEl.textContent = DICE_FACES[temp];
     ticks++;
 
-    if (ticks >= 8) {
+    if (ticks >= 7) {
       clearInterval(diceInterval);
       diceInterval = null;
       diceEl.classList.remove("rolling");
@@ -296,27 +371,84 @@ function rollDice() {
 
       if (validTokens.length === 0) {
         statusMsgEl.textContent = `${player.name} tirou ${diceValue} e não tem peão para mover.`;
-        stepTimeout = setTimeout(() => nextTurn(false), 750);
-      } else if (validTokens.length === 1) {
+        actionTimeout = setTimeout(() => nextTurn(false), 620);
+        return;
+      }
+
+      if (player.isBot) {
+        phase = "BOT_THINKING";
+        statusMsgEl.textContent = `${player.name} tirou ${diceValue}...`;
+        render();
+        const chosen = chooseBotToken(player, validTokens, diceValue);
+        actionTimeout = setTimeout(() => moveToken(chosen), 340);
+        return;
+      }
+
+      if (validTokens.length === 1) {
         phase = "MOVE";
         render();
-        stepTimeout = setTimeout(() => moveToken(validTokens[0]), 180);
+        actionTimeout = setTimeout(() => moveToken(validTokens[0]), 160);
       } else {
         phase = "MOVE";
         statusMsgEl.textContent = `${player.name} tirou ${diceValue}: toque no peão destacado.`;
         render();
       }
     }
-  }, 45);
+  }, 40);
+}
+
+function handleBoardSelect(target) {
+  if (phase !== "MOVE" || diceValue === null) return;
+  const player = activePlayers[currentPlayerIdx];
+  if (!player || player.isBot) return;
+
+  const movableTokens = tokens.filter(
+    (t) => t.playerId === player.id && canTokenMove(t, diceValue)
+  );
+  if (!movableTokens.length) return;
+
+  const tokenEl = target.closest(".token");
+  if (tokenEl) {
+    const clicked = movableTokens.find((t) => t.id === tokenEl.dataset.tokenId);
+    if (clicked) {
+      moveToken(clicked);
+      return;
+    }
+  }
+
+  const cellEl = target.closest(".cell");
+  if (cellEl) {
+    const r = Number(cellEl.dataset.r);
+    const c = Number(cellEl.dataset.c);
+    const onCell = movableTokens.find((t) => {
+      const [tr, tc] = getTokenCoords(player, t);
+      return tr === r && tc === c;
+    });
+    if (onCell) moveToken(onCell);
+  }
 }
 
 function initGame() {
   clearTimers();
-  const count = Number(playerCountSelect.value);
-  activePlayers =
-    count === 2
-      ? [PLAYERS_CONFIG[0], PLAYERS_CONFIG[2]]
-      : PLAYERS_CONFIG.slice(0, count);
+  const mode = gameModeSelect.value;
+
+  if (mode === "bot") {
+    activePlayers = [
+      { ...PLAYERS_CONFIG[0], name: "Você (Vermelho)", isBot: false },
+      { ...PLAYERS_CONFIG[2], name: "Robô (Amarelo)", isBot: true }
+    ];
+  } else {
+    const count = Number(mode);
+    const baseList =
+      count === 2
+        ? [PLAYERS_CONFIG[0], PLAYERS_CONFIG[2]]
+        : PLAYERS_CONFIG.slice(0, count);
+    activePlayers = baseList.map((p) => ({
+      ...p,
+      name: p.defaultName,
+      isBot: false
+    }));
+  }
 
   tokens = [];
   activePlayers.forEach((player) => {
@@ -332,44 +464,32 @@ function initGame() {
 
   currentPlayerIdx = 0;
   diceValue = null;
+  lastMovedTokenId = null;
   diceEl.textContent = "🎲";
   phase = "ROLL";
   statusMsgEl.textContent = `Vez de ${activePlayers[0].name}. Toque em Rolar Dado!`;
   render();
+  scheduleBotTurnIfNeeded();
 }
 
+boardEl.addEventListener("pointerdown", (e) => {
+  if (e.button !== undefined && e.button !== 0) return;
+  handleBoardSelect(e.target);
+});
+
 boardEl.addEventListener("click", (e) => {
-  if (phase !== "MOVE" || diceValue === null) return;
-  const player = activePlayers[currentPlayerIdx];
-  const movableTokens = tokens.filter(
-    (t) => t.playerId === player.id && canTokenMove(t, diceValue)
-  );
-  if (!movableTokens.length) return;
-
-  const tokenEl = e.target.closest(".token");
-  if (tokenEl) {
-    const clicked = movableTokens.find((t) => t.id === tokenEl.dataset.tokenId);
-    if (clicked) {
-      moveToken(clicked);
-      return;
-    }
-  }
-
-  const cellEl = e.target.closest(".cell");
-  if (cellEl) {
-    const r = Number(cellEl.dataset.r);
-    const c = Number(cellEl.dataset.c);
-    const onCell = movableTokens.find((t) => {
-      const [tr, tc] = getTokenCoords(player, t);
-      return tr === r && tc === c;
-    });
-    if (onCell) moveToken(onCell);
-  }
+  handleBoardSelect(e.target);
 });
 
 rollBtn.addEventListener("click", rollDice);
 diceEl.addEventListener("click", rollDice);
+diceEl.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    rollDice();
+  }
+});
 restartBtn.addEventListener("click", initGame);
-playerCountSelect.addEventListener("change", initGame);
+gameModeSelect.addEventListener("change", initGame);
 
 initGame();

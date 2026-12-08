@@ -71,6 +71,7 @@ button {
   border: 1px solid var(--border);
   cursor: pointer;
   touch-action: manipulation;
+  transition: transform 0.14s ease, opacity 0.15s ease, box-shadow 0.2s ease;
 }
 
 select {
@@ -90,6 +91,10 @@ select {
   padding: 10px 18px;
   border: none;
   box-shadow: 0 0 18px rgba(0, 176, 255, 0.35);
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 .btn-primary:disabled {
@@ -140,6 +145,7 @@ select {
   display: flex;
   align-items: center;
   justify-content: center;
+  transition: background-color 0.16s ease;
 }
 
 .cell.base-red { background: rgba(255, 46, 99, 0.2); }
@@ -188,7 +194,8 @@ select {
   border: 2px solid #ffffff;
   position: relative;
   z-index: 2;
-  transition: transform 0.12s ease;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease;
+  will-change: transform;
 }
 
 .token.red { background: var(--red); box-shadow: 0 0 8px var(--red); }
@@ -196,11 +203,20 @@ select {
 .token.yellow { background: var(--yellow); box-shadow: 0 0 8px var(--yellow); }
 .token.blue { background: var(--blue); box-shadow: 0 0 8px var(--blue); }
 
+.token.step-pop {
+  transform: scale(1.28);
+}
+
 .token.movable {
   cursor: pointer;
   z-index: 8;
-  transform: scale(1.22);
-  box-shadow: 0 0 0 3px #ffffff, 0 0 14px #ffffff;
+  animation: tokenBounce 0.75s ease-in-out infinite alternate;
+  box-shadow: 0 0 0 3px #ffffff, 0 0 16px #ffffff;
+}
+
+@keyframes tokenBounce {
+  from { transform: scale(1.12); }
+  to { transform: scale(1.28); }
 }
 
 .hud {
@@ -227,6 +243,7 @@ select {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  transition: border-color 0.2s ease;
 }
 
 .turn-label {
@@ -259,15 +276,17 @@ select {
   font-size: 1.9rem;
   user-select: none;
   touch-action: manipulation;
+  transition: transform 0.16s ease, box-shadow 0.2s ease;
 }
 
 .dice.rolling {
-  animation: spinDice 0.35s linear infinite;
+  animation: spinDice 0.32s linear infinite;
+  box-shadow: 0 0 16px rgba(0, 176, 255, 0.45);
 }
 
 @keyframes spinDice {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  from { transform: rotate(0deg) scale(1.06); }
+  to { transform: rotate(360deg) scale(1.06); }
 }
 
 .status-msg {
