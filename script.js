@@ -20,36 +20,36 @@ const MAIN_TRACK = [
 
 const SAFE_INDICES = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
 
-// Centro do tabuleiro ocupa linhas 6..9 e colunas 6..9 (centro geométrico em [7.11, 7.11] considerando margem de 0.11)
-// Cada cor vai exclusivamente para o seu triângulo interno no centro:
-// - Vermelho: triângulo esquerdo
-// - Verde: triângulo superior
-// - Amarelo: triângulo direito
-// - Azul: triângulo inferior
+// Centro do tabuleiro vai de linha 6.0 a 9.0 e coluna 6.0 a 9.0 (considerando margem do token de 0.11).
+// Coordenadas [linha, coluna] dentro de cada triângulo no centro:
+// - Vermelho = triângulo esquerdo (coluna baixa ~6.22..6.52, linha central ~7.11)
+// - Verde    = triângulo superior (linha baixa ~6.22..6.52, coluna central ~7.11)
+// - Amarelo  = triângulo direito (coluna alta ~7.62..7.92, linha central ~7.11)
+// - Azul     = triângulo inferior (linha alta ~7.62..7.92, coluna central ~7.11)
 const GOAL_SLOTS = {
   red: [
-    [6.82, 6.86],
-    [7.22, 6.86],
-    [7.02, 6.72],
-    [7.02, 7.00]
+    [6.96, 6.24],
+    [7.24, 6.24],
+    [6.96, 6.50],
+    [7.24, 6.50]
   ],
   green: [
-    [6.54, 6.86],
-    [6.54, 7.36],
-    [6.42, 7.11],
-    [6.66, 7.11]
+    [6.24, 6.96],
+    [6.24, 7.24],
+    [6.50, 6.96],
+    [6.50, 7.24]
   ],
   yellow: [
-    [6.82, 7.36],
-    [7.22, 7.36],
-    [7.02, 7.22],
-    [7.02, 7.50]
+    [6.96, 7.64],
+    [7.24, 7.64],
+    [6.96, 7.90],
+    [7.24, 7.90]
   ],
   blue: [
-    [7.48, 6.86],
-    [7.48, 7.36],
-    [7.36, 7.11],
-    [7.60, 7.11]
+    [7.64, 6.96],
+    [7.64, 7.24],
+    [7.90, 6.96],
+    [7.90, 7.24]
   ]
 };
 
@@ -138,7 +138,7 @@ function getTokenCoords(player, token) {
   if (token.progress < FINISH_STEP) {
     return player.homeLane[token.progress - TRACK_LENGTH];
   }
-  const slots = GOAL_SLOTS[player.id] || [[7.02, 7.11]];
+  const slots = GOAL_SLOTS[player.id] || [[7.11, 7.11]];
   return slots[token.index % slots.length];
 }
 
@@ -244,7 +244,7 @@ function getCellSizePx() {
 
 function getGroupKey(player, token, r, c) {
   if (token.progress === FINISH_STEP) {
-    return `goal-${player.id}`;
+    return `goal-${player.id}-${token.index}`;
   }
   return `${r},${c}`;
 }
@@ -342,18 +342,19 @@ function render() {
 
     const isMoving = token.id === movingTokenId;
     const isMovable = movableIds.has(token.id);
+    const isFinished = token.progress === FINISH_STEP;
 
     const isStackedSecondary =
-      group.length >= 2 && !visibleBadgeTokenId.has(token.id) && !isMoving;
+      !isFinished && group.length >= 2 && !visibleBadgeTokenId.has(token.id) && !isMoving;
 
     el.classList.toggle("stacked-hidden", isStackedSecondary);
     el.classList.toggle("moving", isMoving);
     el.classList.toggle("movable", isMovable && !isStackedSecondary);
 
     const count = badgeCountByTokenId.get(token.id);
-    el.textContent = count && count >= 2 ? String(count) : "";
+    el.textContent = !isFinished && count && count >= 2 ? String(count) : "";
 
-    const scale = isMoving ? 1.16 : 1;
+    const scale = isMoving ? 1.16 : isFinished ? 0.68 : 1;
     el.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`;
   });
 
