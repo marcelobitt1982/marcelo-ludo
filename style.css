@@ -40,10 +40,10 @@ body {
 .top-bar {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   background: #000000;
   border: 1px solid var(--border);
-  padding: 10px 12px 12px;
+  padding: 8px 12px 10px;
   border-radius: 16px;
   overflow: hidden;
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
@@ -52,7 +52,7 @@ body {
 .brand-banner {
   width: 100%;
   background: #000000;
-  border-radius: 12px;
+  border-radius: 10px;
   overflow: hidden;
   display: flex;
   justify-content: center;
@@ -62,7 +62,7 @@ body {
 .brand-logo {
   display: block;
   width: 100%;
-  max-height: 145px;
+  max-height: 82px;
   object-fit: contain;
   background: #000000;
 }
@@ -365,7 +365,7 @@ select {
   }
 
   .brand-logo {
-    max-height: 112px;
+    max-height: 64px;
   }
 
   .controls {
