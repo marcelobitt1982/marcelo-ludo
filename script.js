@@ -1,377 +1,323 @@
-let totalJogadores = 4;
-let turnoAtual = 0;
-let valorDado = 1;
-let aguardandoMovimento = false;
+const BOARD_SIZE = 15;
+const TRACK_LENGTH = 52;
+const HOME_LENGTH = 5;
+const FINISH_STEP = TRACK_LENGTH + HOME_LENGTH; // 57 = chegou ao centro
 
-const jogadoresConfig = [
-    { nome: 'Verde', cor: 'green', ehBot: false, hex: '#00ff66', casaInicial: 0, entradaHome: 50 },
-    { nome: 'Vermelho', cor: 'red', ehBot: true, hex: '#ff0055', casaInicial: 13, entradaHome: 11 },
-    { nome: 'Amarelo', cor: 'yellow', ehBot: true, hex: '#ffcc00', casaInicial: 26, entradaHome: 24 },
-    { nome: 'Magenta', cor: 'magenta', ehBot: true, hex: '#ff00ff', casaInicial: 39, entradaHome: 37 }
+// Trilha externa em sentido horário (52 casas, coordenadas [linha, coluna] 0..14)
+const MAIN_TRACK = [
+  [6, 1], [6, 2], [6, 3], [6, 4], [6, 5],
+  [5, 6], [4, 6], [3, 6], [2, 6], [1, 6], [0, 6],
+  [0, 7], [0, 8],
+  [1, 8], [2, 8], [3, 8], [4, 8], [5, 8],
+  [6, 9], [6, 10], [6, 11], [6, 12], [6, 13], [6, 14],
+  [7, 14], [8, 14],
+  [8, 13], [8, 12], [8, 11], [8, 10], [8, 9],
+  [9, 8], [10, 8], [11, 8], [12, 8], [13, 8], [14, 8],
+  [14, 7], [14, 6],
+  [13, 6], [12, 6], [11, 6], [10, 6], [9, 6],
+  [8, 5], [8, 4], [8, 3], [8, 2], [8, 1], [8, 0],
+  [7, 0], [6, 0]
 ];
 
-let jogadoresAtivos = [];
-let pecas = {};
+const SAFE_INDICES = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
 
-const casasSeguras = [2, 11, 15, 24, 28, 37, 41, 50];
-
-const trilhaCoordenadas = [
-    [2, 7], [3, 7], [4, 7], [5, 7], [6, 7],
-    [7, 6], [7, 5], [7, 4], [7, 3], [7, 2], [7, 1],
-    [8, 1],
-    [9, 1], [9, 2], [9, 3], [9, 4], [9, 5], [9, 6],
-    [10, 7], [11, 7], [12, 7], [13, 7], [14, 7], [15, 7],
-    [15, 8],
-    [15, 9], [14, 9], [13, 9], [12, 9], [11, 9], [10, 9],
-    [9, 10], [9, 11], [9, 12], [9, 13], [9, 14], [9, 15],
-    [8, 15],
-    [7, 15], [7, 14], [7, 13], [7, 12], [7, 11], [7, 10],
-    [6, 9], [5, 9], [4, 9], [3, 9], [2, 9], [1, 9],
-    [1, 8],
-    [1, 7]
+const PLAYERS_CONFIG = [
+  {
+    id: "red",
+    name: "Vermelho",
+    colorHex: "#ff2e63",
+    startIndex: 0,
+    yardCells: [[2, 2], [2, 3], [3, 2], [3, 3]],
+    homeLane: [[7, 1], [7, 2], [7, 3], [7, 4], [7, 5]]
+  },
+  {
+    id: "green",
+    name: "Verde",
+    colorHex: "#00e676",
+    startIndex: 13,
+    yardCells: [[2, 11], [2, 12], [3, 11], [3, 12]],
+    homeLane: [[1, 7], [2, 7], [3, 7], [4, 7], [5, 7]]
+  },
+  {
+    id: "yellow",
+    name: "Amarelo",
+    colorHex: "#ffd600",
+    startIndex: 26,
+    yardCells: [[11, 11], [11, 12], [12, 11], [12, 12]],
+    homeLane: [[7, 13], [7, 12], [7, 11], [7, 10], [7, 9]]
+  },
+  {
+    id: "blue",
+    name: "Azul",
+    colorHex: "#00b0ff",
+    startIndex: 39,
+    yardCells: [[11, 2], [11, 3], [12, 2], [12, 3]],
+    homeLane: [[13, 7], [12, 7], [11, 7], [10, 7], [9, 7]]
+  }
 ];
 
-const retasFinais = {
-    green:   [[2, 8], [3, 8], [4, 8], [5, 8], [6, 8]],
-    red:     [[8, 2], [8, 3], [8, 4], [8, 5], [8, 6]],
-    magenta: [[14, 8], [13, 8], [12, 8], [11, 8], [10, 8]],
-    yellow:  [[8, 14], [8, 13], [8, 12], [8, 11], [8, 10]]
-};
+const DICE_FACES = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
 
-const coordenadasBases = {
-    green:   [[3, 3], [4, 3], [3, 4], [4, 4]],
-    red:     [[12, 3], [13, 3], [12, 4], [13, 4]],
-    yellow:  [[3, 12], [4, 12], [3, 13], [4, 13]],
-    magenta: [[12, 12], [13, 12], [12, 13], [13, 13]]
-};
+const boardEl = document.getElementById("board");
+const diceEl = document.getElementById("dice");
+const rollBtn = document.getElementById("rollBtn");
+const restartBtn = document.getElementById("restartBtn");
+const playerCountSelect = document.getElementById("playerCount");
+const currentPlayerNameEl = document.getElementById("currentPlayerName");
+const turnCardEl = document.getElementById("turnCard");
+const statusMsgEl = document.getElementById("statusMsg");
 
-const rotacoesDado = {
-    1: 'rotateY(0deg) rotateX(0deg)',
-    2: 'rotateY(-90deg) rotateX(0deg)',
-    3: 'rotateY(-180deg) rotateX(0deg)',
-    4: 'rotateY(90deg) rotateX(0deg)',
-    5: 'rotateX(-90deg) rotateY(0deg)',
-    6: 'rotateX(90deg) rotateY(0deg)'
-};
+let activePlayers = [];
+let tokens = [];
+let currentPlayerIdx = 0;
+let diceValue = null;
+let phase = "ROLL"; // "ROLL" | "MOVE" | "ANIMATING" | "GAMEOVER"
 
-function iniciarJogo(num) {
-    totalJogadores = num;
-    jogadoresAtivos = jogadoresConfig.slice(0, num);
-    
-    pecas = {};
-    jogadoresAtivos.forEach(j => {
-        pecas[j.cor] = [-1, -1, -1, -1];
-    });
-
-    document.getElementById('menu-screen').style.display = 'none';
-    document.getElementById('game-screen').style.display = 'flex';
-
-    gerarGradeTransparente();
-    atualizarTabuleiro();
-    atualizarUI();
+function getGlobalTrackIndex(player, progress) {
+  if (progress < 0 || progress >= TRACK_LENGTH) return null;
+  return (player.startIndex + progress) % TRACK_LENGTH;
 }
 
-function gerarGradeTransparente() {
-    const board = document.getElementById('board');
-    board.innerHTML = '';
+function getTokenCoords(player, token) {
+  if (token.progress === -1) {
+    return player.yardCells[token.index];
+  }
+  if (token.progress < TRACK_LENGTH) {
+    const gIdx = getGlobalTrackIndex(player, token.progress);
+    return MAIN_TRACK[gIdx];
+  }
+  if (token.progress < FINISH_STEP) {
+    return player.homeLane[token.progress - TRACK_LENGTH];
+  }
+  return [7, 7];
+}
 
-    trilhaCoordenadas.forEach((coord, index) => {
-        const cell = document.createElement('div');
-        cell.className = 'cell';
-        cell.style.gridColumn = coord[0];
-        cell.style.gridRow = coord[1];
-        cell.id = `cell-${index}`;
-        board.appendChild(cell);
-    });
+function canTokenMove(token, roll) {
+  if (token.progress === FINISH_STEP) return false;
+  if (token.progress === -1) return roll === 6;
+  return token.progress + roll <= FINISH_STEP;
+}
 
-    for (let cor in retasFinais) {
-        retasFinais[cor].forEach((coord, idx) => {
-            const cell = document.createElement('div');
-            cell.className = 'cell';
-            cell.style.gridColumn = coord[0];
-            cell.style.gridRow = coord[1];
-            cell.id = `final-${cor}-${idx}`;
-            board.appendChild(cell);
-        });
+function buildBoardGrid() {
+  boardEl.innerHTML = "";
+  const cellMap = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(null));
+
+  for (let r = 0; r < BOARD_SIZE; r++) {
+    for (let c = 0; c < BOARD_SIZE; c++) {
+      const cell = document.createElement("div");
+      cell.className = "cell";
+      cell.dataset.r = r;
+      cell.dataset.c = c;
+
+      if (r < 6 && c < 6) cell.classList.add("base-red");
+      else if (r < 6 && c > 8) cell.classList.add("base-green");
+      else if (r > 8 && c > 8) cell.classList.add("base-yellow");
+      else if (r > 8 && c < 6) cell.classList.add("base-blue");
+
+      boardEl.appendChild(cell);
+      cellMap[r][c] = cell;
     }
+  }
 
-    for (let cor in coordenadasBases) {
-        coordenadasBases[cor].forEach((coord, idx) => {
-            const cell = document.createElement('div');
-            cell.className = 'cell';
-            cell.style.gridColumn = coord[0];
-            cell.style.gridRow = coord[1];
-            cell.id = `base-${cor}-${idx}`;
-            board.appendChild(cell);
-        });
+  PLAYERS_CONFIG.forEach((p) => {
+    p.homeLane.forEach(([r, c]) => {
+      cellMap[r][c].classList.add(`home-${p.id}`);
+    });
+  });
+
+  MAIN_TRACK.forEach(([r, c], idx) => {
+    if (SAFE_INDICES.has(idx)) {
+      cellMap[r][c].classList.add("safe");
     }
+  });
+
+  const center = document.createElement("div");
+  center.className = "center-goal";
+  center.textContent = "FIM";
+  boardEl.appendChild(center);
+
+  return cellMap;
 }
 
-function girarDado() {
-    if (aguardandoMovimento) return;
+let cellGrid = buildBoardGrid();
 
-    const btn = document.getElementById('btn-roll');
-    const cube = document.getElementById('dice-cube');
-    btn.disabled = true;
+function render() {
+  cellGrid.flat().forEach((cell) => {
+    cell.querySelectorAll(".token").forEach((el) => el.remove());
+  });
 
-    cube.style.transform = `rotateX(${Math.random() * 720}deg) rotateY(${Math.random() * 720}deg)`;
+  const currentPlayer = activePlayers[currentPlayerIdx];
+  currentPlayerNameEl.textContent = currentPlayer.name;
+  turnCardEl.style.borderLeftColor = currentPlayer.colorHex;
 
-    setTimeout(() => {
-        valorDado = Math.floor(Math.random() * 6) + 1;
-        cube.style.transform = rotacoesDado[valorDado];
-        processarTurno();
-    }, 600);
+  const movableIds = new Set();
+  if (phase === "MOVE" && diceValue !== null) {
+    tokens
+      .filter((t) => t.playerId === currentPlayer.id && canTokenMove(t, diceValue))
+      .forEach((t) => movableIds.add(t.id));
+  }
+
+  tokens.forEach((token) => {
+    const player = activePlayers.find((p) => p.id === token.playerId);
+    const [r, c] = getTokenCoords(player, token);
+    const cell = cellGrid[r][c];
+
+    const el = document.createElement("div");
+    el.className = `token ${player.id}`;
+    if (movableIds.has(token.id)) {
+      el.classList.add("movable");
+      el.title = "Toque para mover este peão";
+      el.addEventListener("click", () => handleTokenClick(token));
+    }
+    cell.appendChild(el);
+  });
+
+  rollBtn.disabled = phase !== "ROLL";
 }
 
-function processarTurno() {
-    let j = jogadoresAtivos[turnoAtual];
-    let temMovimento = false;
+function nextTurn(bonusRoll = false) {
+  diceValue = null;
+  if (!bonusRoll) {
+    currentPlayerIdx = (currentPlayerIdx + 1) % activePlayers.length;
+  }
+  phase = "ROLL";
+  const p = activePlayers[currentPlayerIdx];
+  statusMsgEl.textContent = bonusRoll
+    ? `${p.name} ganhou uma nova rolagem! Role o dado.`
+    : `Vez de ${p.name}. Role o dado.`;
+  render();
+}
 
+function checkCapture(movedToken, movedPlayer) {
+  if (movedToken.progress < 0 || movedToken.progress >= TRACK_LENGTH) return false;
+  const targetGlobalIdx = getGlobalTrackIndex(movedPlayer, movedToken.progress);
+  if (SAFE_INDICES.has(targetGlobalIdx)) return false;
+
+  let capturedAny = false;
+  tokens.forEach((other) => {
+    if (other.playerId === movedToken.playerId) return;
+    if (other.progress < 0 || other.progress >= TRACK_LENGTH) return;
+    const otherPlayer = activePlayers.find((p) => p.id === other.playerId);
+    if (getGlobalTrackIndex(otherPlayer, other.progress) === targetGlobalIdx) {
+      other.progress = -1;
+      capturedAny = true;
+    }
+  });
+  return capturedAny;
+}
+
+function checkWinner(player) {
+  const playerTokens = tokens.filter((t) => t.playerId === player.id);
+  return playerTokens.every((t) => t.progress === FINISH_STEP);
+}
+
+function handleTokenClick(token) {
+  if (phase !== "MOVE" || diceValue === null) return;
+  const player = activePlayers[currentPlayerIdx];
+  if (token.playerId !== player.id || !canTokenMove(token, diceValue)) return;
+
+  phase = "ANIMATING";
+  const rolledSix = diceValue === 6;
+
+  if (token.progress === -1 && rolledSix) {
+    token.progress = 0;
+  } else {
+    token.progress += diceValue;
+  }
+
+  const captured = checkCapture(token, player);
+
+  if (checkWinner(player)) {
+    phase = "GAMEOVER";
+    statusMsgEl.textContent = `🏆 ${player.name} venceu o Marcelo Ludo!`;
+    render();
+    return;
+  }
+
+  if (captured) {
+    statusMsgEl.textContent = `${player.name} capturou um peão adversário e ganha rolagem extra!`;
+    nextTurn(true);
+  } else if (rolledSix || token.progress === FINISH_STEP) {
+    nextTurn(true);
+  } else {
+    nextTurn(false);
+  }
+}
+
+function rollDice() {
+  if (phase !== "ROLL") return;
+  phase = "ANIMATING";
+  rollBtn.disabled = true;
+  diceEl.classList.add("rolling");
+
+  let ticks = 0;
+  const interval = setInterval(() => {
+    const temp = Math.floor(Math.random() * 6) + 1;
+    diceEl.textContent = DICE_FACES[temp];
+    ticks++;
+    if (ticks >= 8) {
+      clearInterval(interval);
+      diceEl.classList.remove("rolling");
+      diceValue = Math.floor(Math.random() * 6) + 1;
+      diceEl.textContent = DICE_FACES[diceValue];
+
+      const player = activePlayers[currentPlayerIdx];
+      const validTokens = tokens.filter(
+        (t) => t.playerId === player.id && canTokenMove(t, diceValue)
+      );
+
+      if (validTokens.length === 0) {
+        statusMsgEl.textContent = `${player.name} tirou ${diceValue}, mas não há movimentos possíveis.`;
+        setTimeout(() => nextTurn(false), 750);
+      } else if (validTokens.length === 1) {
+        phase = "MOVE";
+        render();
+        setTimeout(() => handleTokenClick(validTokens[0]), 220);
+      } else {
+        phase = "MOVE";
+        statusMsgEl.textContent = `${player.name} tirou ${diceValue}: toque em um peão brilhando para mover.`;
+        render();
+      }
+    }
+  }, 45);
+}
+
+function initGame() {
+  const count = Number(playerCountSelect.value);
+  activePlayers =
+    count === 2
+      ? [PLAYERS_CONFIG[0], PLAYERS_CONFIG[2]]
+      : PLAYERS_CONFIG.slice(0, count);
+
+  tokens = [];
+  activePlayers.forEach((player) => {
     for (let i = 0; i < 4; i++) {
-        let pos = pecas[j.cor][i];
-        if (pos === -1 && valorDado === 6) temMovimento = true;
-        if (pos !== -1 && pos < 56) temMovimento = true;
+      tokens.push({
+        id: `${player.id}-${i}`,
+        playerId: player.id,
+        index: i,
+        progress: -1
+      });
     }
+  });
 
-    if (!temMovimento) {
-        document.getElementById('status-msg').innerText = `${j.nome} sem jogadas válidas. Passando a vez.`;
-        setTimeout(proximoTurno, 1500);
-        return;
-    }
-
-    if (j.ehBot) {
-        document.getElementById('status-msg').innerText = `${j.nome} (BOT) jogando...`;
-        setTimeout(jogadaBot, 1000);
-    } else {
-        document.getElementById('status-msg').innerText = 'Sua vez! Clique em um peão para mover.';
-        aguardandoMovimento = true;
-    }
+  currentPlayerIdx = 0;
+  diceValue = null;
+  diceEl.textContent = "🎲";
+  phase = "ROLL";
+  statusMsgEl.textContent = `Vez de ${activePlayers[0].name}. Role o dado!`;
+  render();
 }
 
-function clicarPeca(cor, index) {
-    let j = jogadoresAtivos[turnoAtual];
-    if (!aguardandoMovimento || j.cor !== cor) return;
+rollBtn.addEventListener("click", rollDice);
+diceEl.addEventListener("click", rollDice);
+diceEl.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    rollDice();
+  }
+});
+restartBtn.addEventListener("click", initGame);
+playerCountSelect.addEventListener("change", initGame);
 
-    let pos = pecas[cor][index];
-
-    if (pos === -1) {
-        if (valorDado === 6) {
-            let config = jogadoresConfig.find(item => item.cor === cor);
-            pecas[cor][index] = config.casaInicial;
-            verificarCaptura(cor, pecas[cor][index]);
-            finalizarJogada(true);
-        } else {
-            document.getElementById('status-msg').innerText = 'Tire 6 no dado para sair da base!';
-        }
-        return;
-    }
-
-    if (pos !== -1 && pos < 56) {
-        let config = jogadoresConfig.find(item => item.cor === cor);
-        let novaPos = calcularNovaPosicao(pos, valorDado, config);
-
-        if (novaPos <= 56) {
-            pecas[cor][index] = novaPos;
-            if (novaPos < 52) {
-                verificarCaptura(cor, novaPos);
-            }
-            finalizarJogada(valorDado === 6);
-        } else {
-            document.getElementById('status-msg').innerText = 'Número exato no dado necessário para entrar no centro!';
-        }
-    }
-}
-
-function calcularNovaPosicao(atual, dado, config) {
-    let pos = atual;
-    for (let i = 0; i < dado; i++) {
-        if (pos === config.entradaHome) {
-            pos = 52;
-        } else if (pos >= 52 && pos < 56) {
-            pos++;
-        } else if (pos === 56) {
-            return 56;
-        } else {
-            pos = (pos + 1) % 52;
-        }
-    }
-    return pos;
-}
-
-function verificarCaptura(corAtuante, posicao) {
-    let cellIndex = posicao % 52;
-    if (casasSeguras.includes(cellIndex)) return;
-
-    for (let outraCor in pecas) {
-        if (outraCor === corAtuante) continue;
-
-        pecas[outraCor].forEach((posPeca, idx) => {
-            if (posPeca !== -1 && posPeca < 52 && (posPeca % 52) === cellIndex) {
-                pecas[outraCor][idx] = -1;
-                document.getElementById('status-msg').innerText = `Captura! Peão ${outraCor} voltou para a base!`;
-            }
-        });
-    }
-}
-
-function jogadaBot() {
-    let j = jogadoresAtivos[turnoAtual];
-    let config = jogadoresConfig.find(item => item.cor === j.cor);
-    let disponiveis = [];
-
-    for (let i = 0; i < 4; i++) {
-        let pos = pecas[j.cor][i];
-        if (pos === -1 && valorDado === 6) disponiveis.push(i);
-        if (pos !== -1 && pos < 56) {
-            let testePos = calcularNovaPosicao(pos, valorDado, config);
-            if (testePos <= 56) disponiveis.push(i);
-        }
-    }
-
-    if (disponiveis.length > 0) {
-        let escolha = disponiveis[Math.floor(Math.random() * disponiveis.length)];
-        let pos = pecas[j.cor][escolha];
-
-        if (pos === -1) {
-            pecas[j.cor][escolha] = config.casaInicial;
-            verificarCaptura(j.cor, pecas[j.cor][escolha]);
-        } else {
-            pecas[j.cor][escolha] = calcularNovaPosicao(pos, valorDado, config);
-            if (pecas[j.cor][escolha] < 52) {
-                verificarCaptura(j.cor, pecas[j.cor][escolha]);
-            }
-        }
-
-        finalizarJogada(valorDado === 6);
-    } else {
-        proximoTurno();
-    }
-}
-
-function finalizarJogada(jogarNovamente) {
-    aguardandoMovimento = false;
-    atualizarTabuleiro();
-
-    let j = jogadoresAtivos[turnoAtual];
-    let vitoria = pecas[j.cor].every(p => p === 56);
-    if (vitoria) {
-        document.getElementById('status-msg').innerText = `🏆 ${j.nome.toUpperCase()} VENCEU O JOGO!`;
-        document.getElementById('player-name').innerText = 'FIM DE JOGO';
-        return;
-    }
-
-    if (jogarNovamente) {
-        document.getElementById('status-msg').innerText = `${j.nome} tirou 6 e joga de novo!`;
-        if (j.ehBot) {
-            setTimeout(girarDado, 1200);
-        } else {
-            document.getElementById('btn-roll').disabled = false;
-        }
-    } else {
-        proximoTurno();
-    }
-}
-
-function proximoTurno() {
-    turnoAtual = (turnoAtual + 1) % jogadoresAtivos.length;
-    atualizarUI();
-
-    let j = jogadoresAtivos[turnoAtual];
-    if (j.ehBot) {
-        document.getElementById('btn-roll').disabled = true;
-        setTimeout(girarDado, 1000);
-    } else {
-        document.getElementById('btn-roll').disabled = false;
-        document.getElementById('status-msg').innerText = 'Sua vez de girar o dado!';
-    }
-}
-
-function atualizarUI() {
-    let j = jogadoresAtivos[turnoAtual];
-    let span = document.getElementById('player-name');
-    span.innerText = j.nome + (j.ehBot ? ' (BOT)' : ' (Você)');
-    span.style.color = j.hex;
-
-    // Altera dinamicamente as cores do dado tridimensional de acordo com o jogador da vez
-    const faces = document.querySelectorAll('.cube-face');
-    faces.forEach(face => {
-        face.style.borderColor = j.hex;
-        face.style.boxShadow = `inset 0 0 10px ${j.hex}66, 0 0 8px ${j.hex}88`;
-    });
-
-    const dots = document.querySelectorAll('.dot');
-    dots.forEach(dot => {
-        dot.style.background = '#fff';
-        dot.style.boxShadow = `0 0 5px #fff, 0 0 8px ${j.hex}`;
-    });
-}
-
-function inicializarPecasDOM() {
-    // Cria os peões no DOM uma única vez se não existirem
-    for (let cor in pecas) {
-        for (let i = 0; i < 4; i++) {
-            if (!document.getElementById(`pawn-${cor}-${i}`)) {
-                const pawn = document.createElement('div');
-                pawn.className = `pawn ${cor}-pawn`;
-                pawn.id = `pawn-${cor}-${i}`;
-                pawn.onclick = () => clicarPeca(cor, i);
-            }
-        }
-    }
-}
-
-function atualizarTabuleiro() {
-    // Garante que os elementos dos peões existem
-    inicializarPecasDOM();
-
-    let mapaCelulas = {};
-
-    for (let cor in pecas) {
-        pecas[cor].forEach((pos, index) => {
-            let chave;
-            if (pos === -1) {
-                chave = `base-${cor}-${index}`;
-            } else if (pos !== 56) {
-                if (pos >= 52) {
-                    let idxReta = pos - 52;
-                    chave = `final-${cor}-${idxReta}`;
-                } else {
-                    chave = `cell-${pos % trilhaCoordenadas.length}`;
-                }
-            }
-
-            if (chave) {
-                if (!mapaCelulas[chave]) mapaCelulas[chave] = [];
-                mapaCelulas[chave].push({ cor, index });
-            }
-        });
-    }
-
-    // Limpa apenas os containers de pilha antigos
-    document.querySelectorAll('.cell-stack').forEach(s => s.remove());
-
-    // Recria os containers de pilha e move os peões existentes para lá de forma fluida
-    for (let chave in mapaCelulas) {
-        let cell = document.getElementById(chave);
-        if (cell) {
-            let stackContainer = document.createElement('div');
-            stackContainer.className = 'cell-stack';
-
-            mapaCelulas[chave].forEach(item => {
-                const pawnId = `pawn-${item.cor}-${item.index}`;
-                let pawn = document.getElementById(pawnId);
-                
-                if (!pawn) {
-                    pawn = document.createElement('div');
-                    pawn.className = `pawn ${item.cor}-pawn`;
-                    pawn.id = pawnId;
-                    pawn.onclick = () => clicarPeca(item.cor, item.index);
-                }
-
-                stackContainer.appendChild(pawn);
-            });
-
-            cell.appendChild(stackContainer);
-        }
-    }
-}
+initGame();
