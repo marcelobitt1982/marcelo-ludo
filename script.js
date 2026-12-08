@@ -20,12 +20,37 @@ const MAIN_TRACK = [
 
 const SAFE_INDICES = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
 
-// Posições internas (em unidades de célula, dentro do centro 6..9 x 6..9) para cada cor ao finalizar
-const GOAL_OFFSETS = {
-  red: [6.42, 7.12],
-  green: [6.12, 7.12],
-  yellow: [6.42, 7.42],
-  blue: [6.72, 7.12]
+// Centro do tabuleiro ocupa linhas 6..9 e colunas 6..9 (centro geométrico em [7.11, 7.11] considerando margem de 0.11)
+// Cada cor vai exclusivamente para o seu triângulo interno no centro:
+// - Vermelho: triângulo esquerdo
+// - Verde: triângulo superior
+// - Amarelo: triângulo direito
+// - Azul: triângulo inferior
+const GOAL_SLOTS = {
+  red: [
+    [6.82, 6.86],
+    [7.22, 6.86],
+    [7.02, 6.72],
+    [7.02, 7.00]
+  ],
+  green: [
+    [6.54, 6.86],
+    [6.54, 7.36],
+    [6.42, 7.11],
+    [6.66, 7.11]
+  ],
+  yellow: [
+    [6.82, 7.36],
+    [7.22, 7.36],
+    [7.02, 7.22],
+    [7.02, 7.50]
+  ],
+  blue: [
+    [7.48, 6.86],
+    [7.48, 7.36],
+    [7.36, 7.11],
+    [7.60, 7.11]
+  ]
 };
 
 const PLAYERS_CONFIG = [
@@ -113,7 +138,8 @@ function getTokenCoords(player, token) {
   if (token.progress < FINISH_STEP) {
     return player.homeLane[token.progress - TRACK_LENGTH];
   }
-  return GOAL_OFFSETS[player.id] || [7, 7];
+  const slots = GOAL_SLOTS[player.id] || [[7.02, 7.11]];
+  return slots[token.index % slots.length];
 }
 
 function canTokenMove(token, roll) {
