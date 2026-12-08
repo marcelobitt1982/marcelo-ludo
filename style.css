@@ -121,18 +121,22 @@ select {
   font-size: 0.88rem;
 }
 
+/* Quadradinho da cor: sempre mesmo tamanho fixo */
 .color-slot-badge {
-  min-height: 40px;
-  padding: 5px 12px;
-  border-radius: 12px;
+  width: 84px;
+  height: 42px;
+  padding: 3px 5px;
+  border-radius: 10px;
   display: inline-flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  line-height: 1.1;
+  text-align: center;
+  line-height: 1.05;
   font-weight: 800;
   border: 2px solid rgba(255, 255, 255, 0.35);
   user-select: none;
+  overflow: hidden;
+  flex-shrink: 0;
 }
 
 .color-slot-badge.is-red {
@@ -155,18 +159,17 @@ select {
   color: #ffffff;
 }
 
-.color-slot-name {
-  font-size: 0.82rem;
-  letter-spacing: 0.3px;
+.color-slot-text {
+  display: block;
+  width: 100%;
+  font-size: 0.78rem;
+  letter-spacing: 0.2px;
+  word-break: break-word;
 }
 
-.color-slot-role {
-  font-size: 0.72rem;
-  opacity: 0.92;
-}
-
-.color-slot-role:empty {
-  display: none;
+.color-slot-badge.is-compact .color-slot-text {
+  font-size: 0.58rem;
+  line-height: 1.02;
 }
 
 .game-layout {
@@ -433,6 +436,19 @@ select {
 
   .controls {
     justify-content: space-between;
+  }
+
+  .color-slot-badge {
+    width: 76px;
+    height: 38px;
+  }
+
+  .color-slot-text {
+    font-size: 0.72rem;
+  }
+
+  .color-slot-badge.is-compact .color-slot-text {
+    font-size: 0.54rem;
   }
 
   .game-layout {

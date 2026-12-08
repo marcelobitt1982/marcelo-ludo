@@ -74,8 +74,7 @@ const restartBtn = document.getElementById("restartBtn");
 const gameModeSelect = document.getElementById("gameMode");
 const playerColorSelect = document.getElementById("playerColor");
 const colorSlotBadgeEl = document.getElementById("colorSlotBadge");
-const colorSlotTitleEl = document.getElementById("colorSlotTitle");
-const colorSlotRoleEl = document.getElementById("colorSlotRole");
+const colorSlotTextEl = document.getElementById("colorSlotText");
 const currentPlayerNameEl = document.getElementById("currentPlayerName");
 const turnCardEl = document.getElementById("turnCard");
 const statusMsgEl = document.getElementById("statusMsg");
@@ -232,17 +231,25 @@ function updateColorSlotBadge(currentPlayer) {
   const isBotTurn = Boolean(currentPlayer && currentPlayer.isBot);
   const badgeColorConfig = isBotTurn ? currentPlayer : chosenConfig;
 
-  colorSlotBadgeEl.classList.remove("is-red", "is-green", "is-yellow", "is-blue");
+  colorSlotBadgeEl.classList.remove("is-red", "is-green", "is-yellow", "is-blue", "is-compact");
   colorSlotBadgeEl.classList.add(`is-${badgeColorConfig.id}`);
-  colorSlotTitleEl.textContent = badgeColorConfig.defaultName;
+
+  let label = badgeColorConfig.defaultName;
+  let compact = false;
 
   if (isBotTurn) {
-    colorSlotRoleEl.textContent = "Robô";
+    label = `${badgeColorConfig.defaultName} Robô`;
+    compact = true;
   } else if (currentPlayer && currentPlayer.id === chosenConfig.id) {
-    colorSlotRoleEl.textContent = "Marcelo";
-  } else {
-    colorSlotRoleEl.textContent = "";
+    label = `${badgeColorConfig.defaultName} Marcelo`;
+    compact = true;
   }
+
+  if (compact) {
+    colorSlotBadgeEl.classList.add("is-compact");
+  }
+
+  colorSlotTextEl.textContent = label;
 }
 
 function render() {
