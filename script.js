@@ -20,12 +20,6 @@ const MAIN_TRACK = [
 
 const SAFE_INDICES = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
 
-// Centro do tabuleiro vai de linha 6.0 a 9.0 e coluna 6.0 a 9.0 (considerando margem do token de 0.11).
-// Coordenadas [linha, coluna] dentro de cada triângulo no centro:
-// - Vermelho = triângulo esquerdo (coluna baixa ~6.22..6.52, linha central ~7.11)
-// - Verde    = triângulo superior (linha baixa ~6.22..6.52, coluna central ~7.11)
-// - Amarelo  = triângulo direito (coluna alta ~7.62..7.92, linha central ~7.11)
-// - Azul     = triângulo inferior (linha alta ~7.62..7.92, coluna central ~7.11)
 const GOAL_SLOTS = {
   red: [
     [6.96, 6.24],
@@ -88,12 +82,22 @@ const PLAYERS_CONFIG = [
   }
 ];
 
-const DICE_FACES = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
+const FACE_ROTATIONS = {
+  1: { x: -12, y: 14 },
+  2: { x: -12, y: -76 },
+  3: { x: -102, y: 14 },
+  4: { x: 78, y: 14 },
+  5: { x: -12, y: 104 },
+  6: { x: -12, y: 194 }
+};
 
 const boardEl = document.getElementById("board");
 const gridLayerEl = document.getElementById("gridLayer");
 const tokensLayerEl = document.getElementById("tokensLayer");
+const boardDiceLayerEl = document.getElementById("boardDiceLayer");
+const diceDockEl = document.getElementById("diceDock");
 const diceEl = document.getElementById("dice");
+const diceCubeEl = document.getElementById("diceCube");
 const rollBtn = document.getElementById("rollBtn");
 const restartBtn = document.getElementById("restartBtn");
 const gameModeSelect = document.getElementById("gameMode");
@@ -110,19 +114,51 @@ let tokenElements = new Map();
 let currentPlayerIdx = 0;
 let diceValue = null;
 let phase = "ROLL";
-let diceInterval = null;
 let actionTimeout = null;
+let diceAnimFrame = null;
 let movingTokenId = null;
 
+// Estado de arrastar/jogar o dado com o dedo
+let isDraggingDice = false;
+let dragStartX = 0;
+let dragStartY = 0;
+let dragCurrentX = 0;
+let dragCurrentY = 0;
+let dragStartTime = 0;
+let diceOnBoard = false;
+
 function clearTimers() {
-  if (diceInterval) {
-    clearInterval(diceInterval);
-    diceInterval = null;
-  }
   if (actionTimeout) {
     clearTimeout(actionTimeout);
     actionTimeout = null;
   }
+  if (diceAnimFrame) {
+    cancelAnimationFrame(diceAnimFrame);
+    diceAnimFrame = null;
+  }
+}
+
+function returnDiceToDock() {
+  if (diceEl.parentElement !== diceDockEl) {
+    diceDockEl.appendChild(diceEl);
+  }
+  diceEl.style.position = "";
+  diceEl.style.left = "";
+  diceEl.style.top = "";
+  diceEl.style.transform = "";
+  diceEl.classList.remove("is-airborne");
+  boardEl.classList.remove("dice-drop-target");
+  diceOnBoard = false;
+}
+
+function setDiceFaceImmediate(face) {
+  diceCubeEl.className = `dice-cube show-${face}`;
+  diceCubeEl.style.transform = "";
+}
+
+function syncDiceColorToPlayer(player) {
+  if (!player) return;
+  document.documentElement.style.setProperty("--dice-accent", player.colorHex);
 }
 
 function getGlobalTrackIndex(player, progress) {
@@ -205,15 +241,20 @@ function buildBoardGrid() {
       cell.dataset.r = String(r);
       cell.dataset.c = String(c);
 
-      if (r < 6 && c < 6) cell.classList.add("base-red");
-      else if (r < 6 && c > 8) cell.classList.add("base-green");
-      else if (r > 8 && c > 8) cell.classList.add("base-yellow");
-      else if (r > 8 && c < 6) cell.classList.add("base-blue");
+      if ((r < 6 && c < 6) || (r < 6 && c > 8) || (r > 8 && c > 8) || (r > 8 && c < 6)) {
+        cell.classList.add("base-area");
+      }
 
       gridLayerEl.appendChild(cell);
       cellMap[r][c] = cell;
     }
   }
+
+  ["red", "green", "yellow", "blue"].forEach((colorId) => {
+    const zone = document.createElement("div");
+    zone.className = `base-zone ${colorId}`;
+    gridLayerEl.appendChild(zone);
+  });
 
   PLAYERS_CONFIG.forEach((p) => {
     p.homeLane.forEach(([r, c]) => cellMap[r][c].classList.add(`home-${p.id}`));
@@ -284,6 +325,7 @@ function render() {
   const currentPlayer = activePlayers[currentPlayerIdx];
   currentPlayerNameEl.textContent = currentPlayer.name;
   turnCardEl.style.borderLeftColor = currentPlayer.colorHex;
+  syncDiceColorToPlayer(currentPlayer);
   updateColorSlotBadge(currentPlayer);
 
   const movableIds = new Set();
@@ -360,6 +402,7 @@ function render() {
 
   const canHumanRoll = phase === "ROLL" && !currentPlayer.isBot;
   rollBtn.disabled = !canHumanRoll;
+  diceEl.classList.toggle("is-ready", canHumanRoll);
 }
 
 function scheduleBotTurnIfNeeded() {
@@ -367,23 +410,26 @@ function scheduleBotTurnIfNeeded() {
   if (!p || !p.isBot || phase !== "ROLL") return;
 
   actionTimeout = setTimeout(() => {
-    rollDice();
-  }, 460);
+    throwDiceOnBoard();
+  }, 520);
 }
 
 function nextTurn(bonusRoll = false) {
   diceValue = null;
   movingTokenId = null;
+  returnDiceToDock();
+
   if (!bonusRoll) {
     currentPlayerIdx = (currentPlayerIdx + 1) % activePlayers.length;
   }
   phase = "ROLL";
   const p = activePlayers[currentPlayerIdx];
+  syncDiceColorToPlayer(p);
 
   if (!p.isBot) {
     statusMsgEl.textContent = bonusRoll
-      ? `${p.name} ganhou nova jogada! Toque em Rolar Dado.`
-      : `Vez de ${p.name}. Toque em Rolar Dado.`;
+      ? `${p.name} ganhou nova jogada! Jogue o dado no tabuleiro.`
+      : `Vez de ${p.name}. Arraste o dado para o tabuleiro ou toque nele.`;
   }
 
   render();
@@ -420,6 +466,7 @@ function finishTokenMove(token, player, rolledSix) {
 
   if (checkWinner(player)) {
     phase = "GAMEOVER";
+    returnDiceToDock();
     statusMsgEl.textContent = `🏆 ${player.name} venceu o Marcelo Ludo!`;
     render();
     return;
@@ -442,6 +489,7 @@ function moveToken(token) {
   if (token.playerId !== player.id || !canTokenMove(token, diceValue)) return;
 
   phase = "ANIMATING";
+  returnDiceToDock();
   movingTokenId = token.id;
   const rolledSix = diceValue === 6;
 
@@ -469,59 +517,212 @@ function moveToken(token) {
   stepOnce();
 }
 
-function rollDice() {
+function onDiceRollComplete(rolledResult) {
+  diceValue = rolledResult;
+  const player = activePlayers[currentPlayerIdx];
+  const validTokens = tokens.filter(
+    (t) => t.playerId === player.id && canTokenMove(t, diceValue)
+  );
+
+  // Aguarda 1 segundo após o dado parar antes de agir ou avançar
+  actionTimeout = setTimeout(() => {
+    if (validTokens.length === 0) {
+      if (!player.isBot) {
+        statusMsgEl.textContent = `${player.name} tirou ${diceValue} e não tem peão para mover.`;
+      }
+      actionTimeout = setTimeout(() => nextTurn(false), 500);
+      return;
+    }
+
+    if (player.isBot) {
+      phase = "BOT_THINKING";
+      render();
+      const chosen = chooseBotToken(player, validTokens, diceValue);
+      actionTimeout = setTimeout(() => moveToken(chosen), 260);
+      return;
+    }
+
+    if (validTokens.length === 1) {
+      phase = "MOVE";
+      render();
+      actionTimeout = setTimeout(() => moveToken(validTokens[0]), 220);
+    } else {
+      phase = "MOVE";
+      statusMsgEl.textContent = `${player.name} tirou ${diceValue}: toque no peão destacado.`;
+      render();
+    }
+  }, 1000);
+}
+
+// Lança o dado 3D dentro do tabuleiro com quique e giro realista
+function throwDiceOnBoard(customTargetPos = null, flickVelocity = null) {
   if (phase !== "ROLL") return;
   clearTimers();
   phase = "ANIMATING";
   rollBtn.disabled = true;
-  diceEl.classList.add("rolling");
+  diceEl.classList.remove("is-ready");
+  boardEl.classList.remove("dice-drop-target");
 
-  let ticks = 0;
-  diceInterval = setInterval(() => {
-    const temp = Math.floor(Math.random() * 6) + 1;
-    diceEl.textContent = DICE_FACES[temp];
-    ticks++;
+  const activePlayer = activePlayers[currentPlayerIdx];
+  syncDiceColorToPlayer(activePlayer);
 
-    if (ticks >= 7) {
-      clearInterval(diceInterval);
-      diceInterval = null;
-      diceEl.classList.remove("rolling");
+  const boardRect = boardEl.getBoundingClientRect();
+  const startRect = diceEl.getBoundingClientRect();
+  const diceSize = diceEl.offsetWidth || 52;
 
-      diceValue = Math.floor(Math.random() * 6) + 1;
-      diceEl.textContent = DICE_FACES[diceValue];
+  const startX = startRect.left - boardRect.left;
+  const startY = startRect.top - boardRect.top;
 
-      const player = activePlayers[currentPlayerIdx];
-      const validTokens = tokens.filter(
-        (t) => t.playerId === player.id && canTokenMove(t, diceValue)
-      );
+  const margin = diceSize * 0.6;
+  const minX = boardRect.width * 0.24;
+  const maxX = boardRect.width * 0.76 - diceSize;
+  const minY = boardRect.height * 0.24;
+  const maxY = boardRect.height * 0.76 - diceSize;
 
-      if (validTokens.length === 0) {
-        if (!player.isBot) {
-          statusMsgEl.textContent = `${player.name} tirou ${diceValue} e não tem peão para mover.`;
-        }
-        actionTimeout = setTimeout(() => nextTurn(false), 580);
-        return;
-      }
+  let targetX = minX + Math.random() * Math.max(10, maxX - minX);
+  let targetY = minY + Math.random() * Math.max(10, maxY - minY);
 
-      if (player.isBot) {
-        phase = "BOT_THINKING";
-        render();
-        const chosen = chooseBotToken(player, validTokens, diceValue);
-        actionTimeout = setTimeout(() => moveToken(chosen), 300);
-        return;
-      }
+  if (customTargetPos) {
+    const vx = flickVelocity ? flickVelocity.vx * 90 : 0;
+    const vy = flickVelocity ? flickVelocity.vy * 90 : 0;
+    targetX = Math.min(Math.max(customTargetPos.x - diceSize / 2 + vx, margin), boardRect.width - diceSize - margin);
+    targetY = Math.min(Math.max(customTargetPos.y - diceSize / 2 + vy, margin), boardRect.height - diceSize - margin);
+  }
 
-      if (validTokens.length === 1) {
-        phase = "MOVE";
-        render();
-        actionTimeout = setTimeout(() => moveToken(validTokens[0]), 140);
-      } else {
-        phase = "MOVE";
-        statusMsgEl.textContent = `${player.name} tirou ${diceValue}: toque no peão destacado.`;
-        render();
-      }
+  boardDiceLayerEl.appendChild(diceEl);
+  diceEl.style.position = "absolute";
+  diceEl.style.left = `${startX}px`;
+  diceEl.style.top = `${startY}px`;
+  diceEl.style.transform = "translate3d(0, 0, 0) scale(1.12)";
+  diceEl.classList.add("is-airborne");
+  diceOnBoard = true;
+
+  const finalResult = Math.floor(Math.random() * 6) + 1;
+  const targetRot = FACE_ROTATIONS[finalResult];
+  const spinTurnsX = (Math.floor(Math.random() * 2) + 2) * 360 * (Math.random() > 0.5 ? 1 : -1);
+  const spinTurnsY = (Math.floor(Math.random() * 2) + 2) * 360 * (Math.random() > 0.5 ? 1 : -1);
+  const spinTurnsZ = (Math.floor(Math.random() * 2) + 1) * 360 * (Math.random() > 0.5 ? 1 : -1);
+
+  const startRotX = Math.random() * 180;
+  const startRotY = Math.random() * 180;
+
+  diceCubeEl.classList.add("no-transition");
+
+  const duration = 640;
+  const t0 = performance.now();
+
+  function animateThrow(now) {
+    const elapsed = now - t0;
+    const progress = Math.min(elapsed / duration, 1);
+
+    const easeOut = 1 - Math.pow(1 - progress, 3);
+    const curX = (targetX - startX) * easeOut;
+    const curY = (targetY - startY) * easeOut;
+
+    let bounceScale = 1;
+    if (progress < 0.72) {
+      const arc = Math.sin((progress / 0.72) * Math.PI);
+      bounceScale = 1 + arc * 0.42;
+    } else {
+      const bounceProgress = (progress - 0.72) / 0.28;
+      const smallBounce = Math.sin(bounceProgress * Math.PI);
+      bounceScale = 1 + smallBounce * 0.14;
     }
-  }, 38);
+
+    diceEl.style.transform = `translate3d(${curX.toFixed(1)}px, ${curY.toFixed(1)}px, 0) scale(${bounceScale.toFixed(3)})`;
+
+    const rotEase = 1 - Math.pow(1 - progress, 2.6);
+    const rx = startRotX + (targetRot.x + spinTurnsX - startRotX) * rotEase;
+    const ry = startRotY + (targetRot.y + spinTurnsY - startRotY) * rotEase;
+    const rz = spinTurnsZ * (1 - rotEase);
+
+    diceCubeEl.style.transform = `rotateX(${rx.toFixed(1)}deg) rotateY(${ry.toFixed(1)}deg) rotateZ(${rz.toFixed(1)}deg)`;
+
+    if (progress < 1) {
+      diceAnimFrame = requestAnimationFrame(animateThrow);
+    } else {
+      diceAnimFrame = null;
+      diceEl.classList.remove("is-airborne");
+      diceEl.style.transform = `translate3d(${(targetX - startX).toFixed(1)}px, ${(targetY - startY).toFixed(1)}px, 0) scale(1)`;
+      setDiceFaceImmediate(finalResult);
+      onDiceRollComplete(finalResult);
+    }
+  }
+
+  diceAnimFrame = requestAnimationFrame(animateThrow);
+}
+
+// Eventos de arrastar com o dedo / mouse para jogar o dado no tabuleiro
+function handleDicePointerDown(e) {
+  if (phase !== "ROLL") return;
+  const currentPlayer = activePlayers[currentPlayerIdx];
+  if (!currentPlayer || currentPlayer.isBot) return;
+
+  isDraggingDice = true;
+  dragStartX = e.clientX;
+  dragStartY = e.clientY;
+  dragCurrentX = e.clientX;
+  dragCurrentY = e.clientY;
+  dragStartTime = performance.now();
+
+  diceEl.setPointerCapture(e.pointerId);
+  diceEl.style.transition = "none";
+  boardEl.classList.add("dice-drop-target");
+}
+
+function handleDicePointerMove(e) {
+  if (!isDraggingDice) return;
+  dragCurrentX = e.clientX;
+  dragCurrentY = e.clientY;
+
+  const dx = dragCurrentX - dragStartX;
+  const dy = dragCurrentY - dragStartY;
+
+  diceEl.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1.18)`;
+  diceCubeEl.classList.add("no-transition");
+  diceCubeEl.style.transform = `rotateX(${(-dy * 1.4).toFixed(1)}deg) rotateY(${(dx * 1.4).toFixed(1)}deg)`;
+}
+
+function handleDicePointerUp(e) {
+  if (!isDraggingDice) return;
+  isDraggingDice = false;
+
+  try {
+    diceEl.releasePointerCapture(e.pointerId);
+  } catch (_) {}
+
+  boardEl.classList.remove("dice-drop-target");
+  diceEl.style.transition = "";
+
+  const dx = dragCurrentX - dragStartX;
+  const dy = dragCurrentY - dragStartY;
+  const dist = Math.hypot(dx, dy);
+  const dt = Math.max(performance.now() - dragStartTime, 16);
+  const vx = dx / dt;
+  const vy = dy / dt;
+
+  const boardRect = boardEl.getBoundingClientRect();
+  const droppedInsideBoard =
+    dragCurrentX >= boardRect.left - 24 &&
+    dragCurrentX <= boardRect.right + 24 &&
+    dragCurrentY >= boardRect.top - 24 &&
+    dragCurrentY <= boardRect.bottom + 24;
+
+  if (dist < 12) {
+    diceEl.style.transform = "";
+    throwDiceOnBoard();
+    return;
+  }
+
+  if (droppedInsideBoard || dist >= 22) {
+    const targetPos = droppedInsideBoard
+      ? { x: dragCurrentX - boardRect.left, y: dragCurrentY - boardRect.top }
+      : null;
+    throwDiceOnBoard(targetPos, { vx, vy });
+  } else {
+    diceEl.style.transform = "";
+    setDiceFaceImmediate(diceValue || 6);
+  }
 }
 
 function handleBoardSelect(target) {
@@ -600,6 +801,7 @@ function buildPlayersForSession() {
 
 function initGame() {
   clearTimers();
+  returnDiceToDock();
   tokensLayerEl.innerHTML = "";
   tokenElements.clear();
 
@@ -620,14 +822,18 @@ function initGame() {
   currentPlayerIdx = 0;
   diceValue = null;
   movingTokenId = null;
-  diceEl.textContent = "🎲";
+  setDiceFaceImmediate(6);
   phase = "ROLL";
-  statusMsgEl.textContent = `Vez de ${activePlayers[0].name}. Toque em Rolar Dado!`;
+  syncDiceColorToPlayer(activePlayers[0]);
+  statusMsgEl.textContent = `Vez de ${activePlayers[0].name}. Arraste o dado para o tabuleiro!`;
   render();
   scheduleBotTurnIfNeeded();
 }
 
 window.addEventListener("resize", () => {
+  if (diceOnBoard && phase !== "MOVE") {
+    returnDiceToDock();
+  }
   render();
 });
 
@@ -640,12 +846,16 @@ boardEl.addEventListener("click", (e) => {
   handleBoardSelect(e.target);
 });
 
-rollBtn.addEventListener("click", rollDice);
-diceEl.addEventListener("click", rollDice);
+diceEl.addEventListener("pointerdown", handleDicePointerDown);
+window.addEventListener("pointermove", handleDicePointerMove);
+window.addEventListener("pointerup", handleDicePointerUp);
+window.addEventListener("pointercancel", handleDicePointerUp);
+
+rollBtn.addEventListener("click", () => throwDiceOnBoard());
 diceEl.addEventListener("keydown", (e) => {
   if (e.key === "Enter" || e.key === " ") {
     e.preventDefault();
-    rollDice();
+    throwDiceOnBoard();
   }
 });
 restartBtn.addEventListener("click", initGame);

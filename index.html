@@ -3,11 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#000000" />
+  <meta name="theme-color" content="#04060c" />
   <title>Marcelo Ludo</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <!-- Fundo animado de ondas neon -->
+  <div class="neon-waves-bg" aria-hidden="true">
+    <div class="wave wave-1"></div>
+    <div class="wave wave-2"></div>
+    <div class="wave wave-3"></div>
+  </div>
+
   <main class="app">
     <header class="top-bar">
       <div class="brand-banner">
@@ -42,6 +49,8 @@
         <div id="board" class="board" aria-label="Tabuleiro do Marcelo Ludo">
           <div id="gridLayer" class="grid-layer"></div>
           <div id="tokensLayer" class="tokens-layer"></div>
+          <!-- Camada onde o dado 3D cai quando é lançado no tabuleiro -->
+          <div id="boardDiceLayer" class="board-dice-layer" aria-hidden="true"></div>
         </div>
       </div>
 
@@ -53,16 +62,30 @@
           </div>
 
           <div class="dice-box">
-            <div id="dice" class="dice" role="button" tabindex="0" aria-label="Rolar dado">🎲</div>
+            <div id="diceDock" class="dice-dock">
+              <div id="dice" class="dice-3d-stage" role="button" tabindex="0" aria-label="Arraste ou toque para lançar o dado">
+                <div class="dice-shadow"></div>
+                <div id="diceCube" class="dice-cube show-6">
+                  <div class="dice-face face-1"><span class="pip c"></span></div>
+                  <div class="dice-face face-2"><span class="pip tl"></span><span class="pip br"></span></div>
+                  <div class="dice-face face-3"><span class="pip tl"></span><span class="pip c"></span><span class="pip br"></span></div>
+                  <div class="dice-face face-4"><span class="pip tl"></span><span class="pip tr"></span><span class="pip bl"></span><span class="pip br"></span></div>
+                  <div class="dice-face face-5"><span class="pip tl"></span><span class="pip tr"></span><span class="pip c"></span><span class="pip bl"></span><span class="pip br"></span></div>
+                  <div class="dice-face face-6"><span class="pip tl"></span><span class="pip tr"></span><span class="pip ml"></span><span class="pip mr"></span><span class="pip bl"></span><span class="pip br"></span></div>
+                </div>
+              </div>
+            </div>
+
             <button id="rollBtn" class="btn-primary" type="button">Rolar Dado</button>
           </div>
         </div>
 
-        <p id="statusMsg" class="status-msg">Toque em "Rolar Dado" para começar.</p>
+        <p id="statusMsg" class="status-msg">Arraste o dado para o tabuleiro ou toque em "Rolar Dado".</p>
 
         <details class="legend">
           <summary>Regras rápidas</summary>
           <ul>
+            <li>Arraste o dado com o dedo para dentro do tabuleiro (ou toque nele) para lançar.</li>
             <li>Tire <strong>6</strong> para tirar um peão da base (ganha bônus de rolagem).</li>
             <li>Cair na casa de um oponente captura o peão dele e manda de volta à base.</li>
             <li>Leve todos os 4 peões até o centro para vencer.</li>
