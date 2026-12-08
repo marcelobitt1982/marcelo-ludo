@@ -60,6 +60,7 @@ body {
 
 .controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -75,11 +76,11 @@ button {
 }
 
 select {
-  min-height: 42px;
+  min-height: 40px;
   background: #0d1220;
   color: var(--text);
   padding: 6px 10px;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
 }
 
 .btn-primary {
@@ -103,7 +104,7 @@ select {
 }
 
 .btn-secondary {
-  min-height: 42px;
+  min-height: 40px;
   background: rgba(255, 255, 255, 0.08);
   color: var(--text);
   padding: 8px 13px;
@@ -128,9 +129,6 @@ select {
   width: 100%;
   max-width: 540px;
   aspect-ratio: 1 / 1;
-  display: grid;
-  grid-template-columns: repeat(15, 1fr);
-  grid-template-rows: repeat(15, 1fr);
   background: #101626;
   border: 2px solid rgba(255, 255, 255, 0.22);
   border-radius: 16px;
@@ -139,13 +137,23 @@ select {
   touch-action: manipulation;
 }
 
+.grid-layer {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(15, 1fr);
+  grid-template-rows: repeat(15, 1fr);
+}
+
+.tokens-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
 .cell {
   position: relative;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: background-color 0.16s ease;
 }
 
 .cell.base-red { background: rgba(255, 46, 99, 0.2); }
@@ -160,6 +168,11 @@ select {
 
 .cell.safe::after {
   content: "★";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: clamp(0.55rem, 1.8vw, 0.8rem);
   color: rgba(255, 255, 255, 0.45);
   pointer-events: none;
@@ -185,16 +198,23 @@ select {
   font-size: clamp(0.6rem, 2.2vw, 0.9rem);
   color: #07090f;
   pointer-events: none;
+  z-index: 2;
 }
 
 .token {
-  width: 82%;
-  height: 82%;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(100% / 15 * 0.78);
+  height: calc(100% / 15 * 0.78);
+  margin-left: calc(100% / 15 * 0.11);
+  margin-top: calc(100% / 15 * 0.11);
   border-radius: 50%;
   border: 2px solid #ffffff;
-  position: relative;
-  z-index: 2;
-  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease;
+  z-index: 4;
+  pointer-events: none;
+  transform: translate3d(0, 0, 0);
+  transition: transform 0.13s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.15s ease;
   will-change: transform;
 }
 
@@ -203,20 +223,17 @@ select {
 .token.yellow { background: var(--yellow); box-shadow: 0 0 8px var(--yellow); }
 .token.blue { background: var(--blue); box-shadow: 0 0 8px var(--blue); }
 
-.token.step-pop {
-  transform: scale(1.28);
+.token.moving {
+  z-index: 10;
+  transition: transform 0.11s cubic-bezier(0.25, 0.9, 0.35, 1), box-shadow 0.12s ease;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.7), 0 0 18px #ffffff;
 }
 
 .token.movable {
+  pointer-events: auto;
   cursor: pointer;
-  z-index: 8;
-  animation: tokenBounce 0.75s ease-in-out infinite alternate;
+  z-index: 9;
   box-shadow: 0 0 0 3px #ffffff, 0 0 16px #ffffff;
-}
-
-@keyframes tokenBounce {
-  from { transform: scale(1.12); }
-  to { transform: scale(1.28); }
 }
 
 .hud {
@@ -280,7 +297,7 @@ select {
 }
 
 .dice.rolling {
-  animation: spinDice 0.32s linear infinite;
+  animation: spinDice 0.3s linear infinite;
   box-shadow: 0 0 16px rgba(0, 176, 255, 0.45);
 }
 

@@ -12,19 +12,30 @@
     <header class="top-bar">
       <h1>MARCELO <span>LUDO</span></h1>
       <div class="controls">
+        <select id="playerColor" aria-label="Sua cor">
+          <option value="red" selected>Cor: Vermelho</option>
+          <option value="green">Cor: Verde</option>
+          <option value="yellow">Cor: Amarelo</option>
+          <option value="blue">Cor: Azul</option>
+        </select>
+
         <select id="gameMode" aria-label="Modo de jogo">
           <option value="bot" selected>Solo vs Robô</option>
           <option value="2">2 Jogadores</option>
           <option value="3">3 Jogadores</option>
           <option value="4">4 Jogadores</option>
         </select>
+
         <button id="restartBtn" class="btn-secondary" type="button">Reiniciar</button>
       </div>
     </header>
 
     <section class="game-layout">
       <div class="board-wrapper">
-        <div id="board" class="board" aria-label="Tabuleiro do Marcelo Ludo"></div>
+        <div id="board" class="board" aria-label="Tabuleiro do Marcelo Ludo">
+          <div id="gridLayer" class="grid-layer"></div>
+          <div id="tokensLayer" class="tokens-layer"></div>
+        </div>
       </div>
 
       <aside class="hud">
