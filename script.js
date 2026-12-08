@@ -115,6 +115,8 @@ function buildBoardGrid() {
     for (let c = 0; c < BOARD_SIZE; c++) {
       const cell = document.createElement("div");
       cell.className = "cell";
+      cell.dataset.r = String(r);
+      cell.dataset.c = String(c);
 
       if (r < 6 && c < 6) cell.classList.add("base-red");
       else if (r < 6 && c > 8) cell.classList.add("base-green");
@@ -337,21 +339,36 @@ function initGame() {
 }
 
 boardEl.addEventListener("click", (e) => {
-  if (phase !== "MOVE") return;
-  const tokenEl = e.target.closest(".token.movable");
-  if (!tokenEl) return;
-  const token = tokens.find((t) => t.id === tokenEl.dataset.tokenId);
-  if (token) moveToken(token);
+  if (phase !== "MOVE" || diceValue === null) return;
+  const player = activePlayers[currentPlayerIdx];
+  const movableTokens = tokens.filter(
+    (t) => t.playerId === player.id && canTokenMove(t, diceValue)
+  );
+  if (!movableTokens.length) return;
+
+  const tokenEl = e.target.closest(".token");
+  if (tokenEl) {
+    const clicked = movableTokens.find((t) => t.id === tokenEl.dataset.tokenId);
+    if (clicked) {
+      moveToken(clicked);
+      return;
+    }
+  }
+
+  const cellEl = e.target.closest(".cell");
+  if (cellEl) {
+    const r = Number(cellEl.dataset.r);
+    const c = Number(cellEl.dataset.c);
+    const onCell = movableTokens.find((t) => {
+      const [tr, tc] = getTokenCoords(player, t);
+      return tr === r && tc === c;
+    });
+    if (onCell) moveToken(onCell);
+  }
 });
 
 rollBtn.addEventListener("click", rollDice);
 diceEl.addEventListener("click", rollDice);
-diceEl.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" || e.key === " ") {
-    e.preventDefault();
-    rollDice();
-  }
-});
 restartBtn.addEventListener("click", initGame);
 playerCountSelect.addEventListener("change", initGame);
 
