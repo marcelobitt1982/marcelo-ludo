@@ -20,6 +20,14 @@ const MAIN_TRACK = [
 
 const SAFE_INDICES = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
 
+// Posições internas (em unidades de célula, dentro do centro 6..9 x 6..9) para cada cor ao finalizar
+const GOAL_OFFSETS = {
+  red: [6.42, 7.12],
+  green: [6.12, 7.12],
+  yellow: [6.42, 7.42],
+  blue: [6.72, 7.12]
+};
+
 const PLAYERS_CONFIG = [
   {
     id: "red",
@@ -65,6 +73,9 @@ const rollBtn = document.getElementById("rollBtn");
 const restartBtn = document.getElementById("restartBtn");
 const gameModeSelect = document.getElementById("gameMode");
 const playerColorSelect = document.getElementById("playerColor");
+const colorSlotBadgeEl = document.getElementById("colorSlotBadge");
+const colorSlotTitleEl = document.getElementById("colorSlotTitle");
+const colorSlotRoleEl = document.getElementById("colorSlotRole");
 const currentPlayerNameEl = document.getElementById("currentPlayerName");
 const turnCardEl = document.getElementById("turnCard");
 const statusMsgEl = document.getElementById("statusMsg");
@@ -78,7 +89,6 @@ let phase = "ROLL";
 let diceInterval = null;
 let actionTimeout = null;
 let movingTokenId = null;
-let pulseFrameId = null;
 
 function clearTimers() {
   if (diceInterval) {
@@ -104,7 +114,7 @@ function getTokenCoords(player, token) {
   if (token.progress < FINISH_STEP) {
     return player.homeLane[token.progress - TRACK_LENGTH];
   }
-  return [7, 7];
+  return GOAL_OFFSETS[player.id] || [7, 7];
 }
 
 function canTokenMove(token, roll) {
@@ -190,7 +200,12 @@ function buildBoardGrid() {
 
   const center = document.createElement("div");
   center.className = "center-goal";
-  center.textContent = "FIM";
+  center.innerHTML = `
+    <div class="goal-tri green"></div>
+    <div class="goal-tri yellow"></div>
+    <div class="goal-tri blue"></div>
+    <div class="goal-tri red"></div>
+  `;
   gridLayerEl.appendChild(center);
 
   return cellMap;
@@ -202,30 +217,32 @@ function getCellSizePx() {
   return boardEl.clientWidth / BOARD_SIZE;
 }
 
-function updatePulseAnimation() {
-  if (pulseFrameId) {
-    cancelAnimationFrame(pulseFrameId);
-    pulseFrameId = null;
+function getGroupKey(player, token, r, c) {
+  if (token.progress === FINISH_STEP) {
+    return `goal-${player.id}`;
   }
+  return `${r},${c}`;
+}
 
-  const hasMovable = tokensLayerEl.querySelector(".token.movable");
-  if (!hasMovable) return;
+function updateColorSlotBadge(currentPlayer) {
+  const chosenColorId = playerColorSelect.value;
+  const chosenConfig =
+    PLAYERS_CONFIG.find((p) => p.id === chosenColorId) || PLAYERS_CONFIG[0];
 
-  const start = performance.now();
-  function tick(now) {
-    const wave = Math.sin(((now - start) / 750) * Math.PI * 2);
-    const scale = 1.12 + wave * 0.07;
+  const isBotTurn = Boolean(currentPlayer && currentPlayer.isBot);
+  const badgeColorConfig = isBotTurn ? currentPlayer : chosenConfig;
 
-    tokensLayerEl.querySelectorAll(".token.movable").forEach((el) => {
-      const baseX = Number(el.dataset.tx || 0);
-      const baseY = Number(el.dataset.ty || 0);
-      el.style.transform = `translate3d(${baseX}px, ${baseY}px, 0) scale(${scale.toFixed(3)})`;
-    });
+  colorSlotBadgeEl.classList.remove("is-red", "is-green", "is-yellow", "is-blue");
+  colorSlotBadgeEl.classList.add(`is-${badgeColorConfig.id}`);
+  colorSlotTitleEl.textContent = badgeColorConfig.defaultName;
 
-    pulseFrameId = requestAnimationFrame(tick);
+  if (isBotTurn) {
+    colorSlotRoleEl.textContent = "Robô";
+  } else if (currentPlayer && currentPlayer.id === chosenConfig.id) {
+    colorSlotRoleEl.textContent = "Marcelo";
+  } else {
+    colorSlotRoleEl.textContent = "";
   }
-
-  pulseFrameId = requestAnimationFrame(tick);
 }
 
 function render() {
@@ -234,6 +251,7 @@ function render() {
   const currentPlayer = activePlayers[currentPlayerIdx];
   currentPlayerNameEl.textContent = currentPlayer.name;
   turnCardEl.style.borderLeftColor = currentPlayer.colorHex;
+  updateColorSlotBadge(currentPlayer);
 
   const movableIds = new Set();
   if (phase === "MOVE" && !currentPlayer.isBot && diceValue !== null) {
@@ -248,12 +266,11 @@ function render() {
   tokens.forEach((token) => {
     const player = activePlayers.find((p) => p.id === token.playerId);
     const [r, c] = getTokenCoords(player, token);
-    const key = `${r},${c}`;
+    const key = getGroupKey(player, token, r, c);
     if (!coordGroups.has(key)) coordGroups.set(key, []);
     coordGroups.get(key).push({ token, player, r, c });
   });
 
-  // Escolhe qual peça representa a pilha na casa (prioriza peça jogável ou a que está movendo)
   const visibleBadgeTokenId = new Set();
   const badgeCountByTokenId = new Map();
 
@@ -273,7 +290,7 @@ function render() {
   tokens.forEach((token) => {
     const player = activePlayers.find((p) => p.id === token.playerId);
     const [r, c] = getTokenCoords(player, token);
-    const key = `${r},${c}`;
+    const key = getGroupKey(player, token, r, c);
     const group = coordGroups.get(key) || [];
 
     let el = tokenElements.get(token.id);
@@ -303,13 +320,12 @@ function render() {
     const count = badgeCountByTokenId.get(token.id);
     el.textContent = count && count >= 2 ? String(count) : "";
 
-    const scale = isMoving ? 1.2 : 1;
+    const scale = isMoving ? 1.16 : 1;
     el.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`;
   });
 
   const canHumanRoll = phase === "ROLL" && !currentPlayer.isBot;
   rollBtn.disabled = !canHumanRoll;
-  updatePulseAnimation();
 }
 
 function scheduleBotTurnIfNeeded() {
@@ -330,11 +346,7 @@ function nextTurn(bonusRoll = false) {
   phase = "ROLL";
   const p = activePlayers[currentPlayerIdx];
 
-  if (p.isBot) {
-    statusMsgEl.textContent = bonusRoll
-      ? `${p.name} ganhou bônus e vai rolar de novo...`
-      : `Vez de ${p.name}...`;
-  } else {
+  if (!p.isBot) {
     statusMsgEl.textContent = bonusRoll
       ? `${p.name} ganhou nova jogada! Toque em Rolar Dado.`
       : `Vez de ${p.name}. Toque em Rolar Dado.`;
@@ -379,10 +391,11 @@ function finishTokenMove(token, player, rolledSix) {
     return;
   }
 
-  if (captured) {
+  if (captured && !player.isBot) {
     statusMsgEl.textContent = `${player.name} capturou um peão e ganha jogada extra!`;
-    nextTurn(true);
-  } else if (rolledSix || token.progress === FINISH_STEP) {
+  }
+
+  if (captured || rolledSix || token.progress === FINISH_STEP) {
     nextTurn(true);
   } else {
     nextTurn(false);
@@ -449,14 +462,15 @@ function rollDice() {
       );
 
       if (validTokens.length === 0) {
-        statusMsgEl.textContent = `${player.name} tirou ${diceValue} e não tem peão para mover.`;
+        if (!player.isBot) {
+          statusMsgEl.textContent = `${player.name} tirou ${diceValue} e não tem peão para mover.`;
+        }
         actionTimeout = setTimeout(() => nextTurn(false), 580);
         return;
       }
 
       if (player.isBot) {
         phase = "BOT_THINKING";
-        statusMsgEl.textContent = `${player.name} tirou ${diceValue}...`;
         render();
         const chosen = chooseBotToken(player, validTokens, diceValue);
         actionTimeout = setTimeout(() => moveToken(chosen), 300);
@@ -501,7 +515,7 @@ function handleBoardSelect(target) {
     const c = Number(cellEl.dataset.c);
     const onCell = movableTokens.find((t) => {
       const [tr, tc] = getTokenCoords(player, t);
-      return tr === r && tc === c;
+      return Math.round(tr) === r && Math.round(tc) === c;
     });
     if (onCell) moveToken(onCell);
   }
@@ -519,12 +533,12 @@ function buildPlayersForSession() {
     return [
       {
         ...chosenConfig,
-        name: `Você (${chosenConfig.defaultName})`,
+        name: "Marcelo",
         isBot: false
       },
       {
         ...opponentConfig,
-        name: `Robô (${opponentConfig.defaultName})`,
+        name: "Robô",
         isBot: true
       }
     ];
@@ -545,7 +559,7 @@ function buildPlayersForSession() {
 
   return ordered.map((p, i) => ({
     ...p,
-    name: i === 0 ? `Você (${p.defaultName})` : p.defaultName,
+    name: i === 0 ? "Marcelo" : p.defaultName,
     isBot: false
   }));
 }
