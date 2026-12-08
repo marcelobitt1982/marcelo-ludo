@@ -202,19 +202,6 @@ function getCellSizePx() {
   return boardEl.clientWidth / BOARD_SIZE;
 }
 
-function getGroupOffsets(count, idx) {
-  if (count <= 1) return [0, 0];
-  const spread = 0.22;
-  const angles = [
-    -Math.PI / 4,
-    Math.PI / 4,
-    (3 * Math.PI) / 4,
-    (-3 * Math.PI) / 4
-  ];
-  const a = angles[idx % angles.length];
-  return [Math.cos(a) * spread, Math.sin(a) * spread];
-}
-
 function updatePulseAnimation() {
   if (pulseFrameId) {
     cancelAnimationFrame(pulseFrameId);
@@ -227,7 +214,7 @@ function updatePulseAnimation() {
   const start = performance.now();
   function tick(now) {
     const wave = Math.sin(((now - start) / 750) * Math.PI * 2);
-    const scale = 1.15 + wave * 0.08;
+    const scale = 1.12 + wave * 0.07;
 
     tokensLayerEl.querySelectorAll(".token.movable").forEach((el) => {
       const baseX = Number(el.dataset.tx || 0);
@@ -263,7 +250,24 @@ function render() {
     const [r, c] = getTokenCoords(player, token);
     const key = `${r},${c}`;
     if (!coordGroups.has(key)) coordGroups.set(key, []);
-    coordGroups.get(key).push({ token, r, c });
+    coordGroups.get(key).push({ token, player, r, c });
+  });
+
+  // Escolhe qual peça representa a pilha na casa (prioriza peça jogável ou a que está movendo)
+  const visibleBadgeTokenId = new Set();
+  const badgeCountByTokenId = new Map();
+
+  coordGroups.forEach((group) => {
+    if (group.length < 2) return;
+
+    const representative =
+      group.find((item) => item.token.id === movingTokenId) ||
+      group.find((item) => movableIds.has(item.token.id)) ||
+      group.find((item) => item.token.playerId === currentPlayer.id) ||
+      group[group.length - 1];
+
+    visibleBadgeTokenId.add(representative.token.id);
+    badgeCountByTokenId.set(representative.token.id, group.length);
   });
 
   tokens.forEach((token) => {
@@ -271,8 +275,6 @@ function render() {
     const [r, c] = getTokenCoords(player, token);
     const key = `${r},${c}`;
     const group = coordGroups.get(key) || [];
-    const idxInGroup = group.findIndex((item) => item.token.id === token.id);
-    const [ox, oy] = getGroupOffsets(group.length, idxInGroup);
 
     let el = tokenElements.get(token.id);
     if (!el) {
@@ -283,18 +285,25 @@ function render() {
       tokenElements.set(token.id, el);
     }
 
-    const tx = (c + ox) * cellPx;
-    const ty = (r + oy) * cellPx;
+    const tx = c * cellPx;
+    const ty = r * cellPx;
     el.dataset.tx = String(tx);
     el.dataset.ty = String(ty);
 
     const isMoving = token.id === movingTokenId;
     const isMovable = movableIds.has(token.id);
 
-    el.classList.toggle("moving", isMoving);
-    el.classList.toggle("movable", isMovable);
+    const isStackedSecondary =
+      group.length >= 2 && !visibleBadgeTokenId.has(token.id) && !isMoving;
 
-    const scale = isMoving ? 1.26 : 1;
+    el.classList.toggle("stacked-hidden", isStackedSecondary);
+    el.classList.toggle("moving", isMoving);
+    el.classList.toggle("movable", isMovable && !isStackedSecondary);
+
+    const count = badgeCountByTokenId.get(token.id);
+    el.textContent = count && count >= 2 ? String(count) : "";
+
+    const scale = isMoving ? 1.2 : 1;
     el.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`;
   });
 
