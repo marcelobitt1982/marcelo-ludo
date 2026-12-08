@@ -166,6 +166,11 @@ select {
 .cell.home-yellow { background: rgba(255, 214, 0, 0.58); }
 .cell.home-blue { background: rgba(0, 176, 255, 0.58); }
 
+.cell.safe {
+  background: #ffffff;
+  border-color: rgba(16, 22, 38, 0.25);
+}
+
 .cell.safe::after {
   content: "★";
   position: absolute;
@@ -173,8 +178,9 @@ select {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: clamp(0.55rem, 1.8vw, 0.8rem);
-  color: rgba(255, 255, 255, 0.45);
+  font-size: clamp(0.62rem, 2vw, 0.92rem);
+  color: #101626;
+  font-weight: 800;
   pointer-events: none;
 }
 
@@ -211,19 +217,32 @@ select {
   margin-top: calc(100% / 15 * 0.11);
   border-radius: 50%;
   border: 2px solid #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 900;
+  font-size: clamp(0.55rem, 1.9vw, 0.82rem);
+  line-height: 1;
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
   z-index: 4;
   pointer-events: none;
   transform: translate3d(0, 0, 0);
-  transition: transform 0.13s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.15s ease;
+  transition: transform 0.13s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.15s ease, opacity 0.12s ease;
   will-change: transform;
 }
 
 .token.red { background: var(--red); box-shadow: 0 0 8px var(--red); }
 .token.green { background: var(--green); box-shadow: 0 0 8px var(--green); }
-.token.yellow { background: var(--yellow); box-shadow: 0 0 8px var(--yellow); }
+.token.yellow { background: var(--yellow); color: #07090f; text-shadow: none; box-shadow: 0 0 8px var(--yellow); }
 .token.blue { background: var(--blue); box-shadow: 0 0 8px var(--blue); }
 
+.token.stacked-hidden {
+  opacity: 0;
+}
+
 .token.moving {
+  opacity: 1 !important;
   z-index: 10;
   transition: transform 0.11s cubic-bezier(0.25, 0.9, 0.35, 1), box-shadow 0.12s ease;
   box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.7), 0 0 18px #ffffff;
