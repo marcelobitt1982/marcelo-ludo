@@ -1075,4 +1075,53 @@ restartBtn.addEventListener("click", initGame);
 gameModeSelect.addEventListener("change", initGame);
 playerColorSelect.addEventListener("change", initGame);
 
+// Controle do leitor de música (audio/starwars-theme.mp3)
+const bgMusicEl = document.getElementById("bgMusic");
+const playPauseBtnEl = document.getElementById("playPauseBtn");
+const musicMuteBtnEl = document.getElementById("musicMuteBtn");
+
+function syncMusicUI() {
+  if (!bgMusicEl) return;
+
+  if (playPauseBtnEl) {
+    const isPaused = bgMusicEl.paused;
+    const iconEl = playPauseBtnEl.querySelector(".music-play-icon");
+    const textEl = playPauseBtnEl.querySelector(".music-play-text");
+    if (iconEl) iconEl.textContent = isPaused ? "▶" : "❚❚";
+    if (textEl) textEl.textContent = isPaused ? "Tocar" : "Pausar";
+    playPauseBtnEl.classList.toggle("is-paused", isPaused);
+  }
+
+  if (musicMuteBtnEl) {
+    const isMuted = bgMusicEl.muted;
+    musicMuteBtnEl.textContent = isMuted ? "🔇 Som" : "🔊 Som";
+    musicMuteBtnEl.classList.toggle("is-muted", isMuted);
+  }
+}
+
+if (bgMusicEl) {
+  bgMusicEl.addEventListener("play", syncMusicUI);
+  bgMusicEl.addEventListener("pause", syncMusicUI);
+  bgMusicEl.addEventListener("volumechange", syncMusicUI);
+}
+
+if (playPauseBtnEl && bgMusicEl) {
+  playPauseBtnEl.addEventListener("click", () => {
+    if (bgMusicEl.paused) {
+      bgMusicEl.play().catch(() => {});
+    } else {
+      bgMusicEl.pause();
+    }
+    syncMusicUI();
+  });
+}
+
+if (musicMuteBtnEl && bgMusicEl) {
+  musicMuteBtnEl.addEventListener("click", () => {
+    bgMusicEl.muted = !bgMusicEl.muted;
+    syncMusicUI();
+  });
+}
+
+syncMusicUI();
 initGame();
