@@ -184,7 +184,7 @@ function handleHumanEmojiClick(emoji, btnEl) {
   showEmojiInBase(myColorId, emoji, 3800);
 }
 
-function triggerBotCaptureReactions(botPlayer, capturedPlayers) {
+function triggerBotCaptureReactions(botPlayer) {
   if (!botPlayer || !botPlayer.isBot) return;
 
   const botTaunts = ["😉", "😄", "😊"];
@@ -192,15 +192,6 @@ function triggerBotCaptureReactions(botPlayer, capturedPlayers) {
   setTimeout(() => {
     showEmojiInBase(botPlayer.id, botEmoji, 3600);
   }, 180);
-
-  const hitHuman = capturedPlayers.some((p) => !p.isBot);
-  if (hitHuman) {
-    const humanId = getHumanPlayerColorId();
-    const humanSad = ["😞", "😭", "😮"];
-    setTimeout(() => {
-      showEmojiInBase(humanId, humanSad[Math.floor(Math.random() * humanSad.length)], 3600);
-    }, 340);
-  }
 }
 
 function triggerHumanCaptureReactions(humanPlayer, capturedPlayers) {
@@ -296,11 +287,9 @@ function scoreBotMove(player, token, roll) {
   const nextProgress = token.progress === -1 && roll === 6 ? 0 : token.progress + roll;
   let score = Math.random() * 18;
 
-  // 1. Chegar à zona final ou capturar peça inimiga são prioridades altas
   if (nextProgress === FINISH_STEP) score += 130;
   if (willCaptureAt(player, nextProgress)) score += 110;
 
-  // 2. Tirar outra peça da base quando sai 6 para ter várias peças dando a volta juntas
   if (token.progress === -1 && roll === 6) {
     if (activeOnBoard.length === 0) {
       score += 95;
@@ -311,21 +300,17 @@ function scoreBotMove(player, token, roll) {
     }
   }
 
-  // 3. Segurança na pista
   if (nextProgress >= 0 && nextProgress < TRACK_LENGTH) {
     const gIdx = getGlobalTrackIndex(player, nextProgress);
     if (SAFE_INDICES.has(gIdx)) score += 32;
   }
 
-  // 4. Reta final segura (homeLane)
   if (nextProgress >= TRACK_LENGTH && token.progress < TRACK_LENGTH) {
     score += 55;
   } else if (nextProgress >= TRACK_LENGTH) {
     score += 38;
   }
 
-  // 5. Evita empurrar apenas 1 peça disparada na frente enquanto outras ficam paradas:
-  // dá bônus extra para mover a peça mais atrasada em jogo
   if (token.progress >= 0 && token.progress < FINISH_STEP) {
     if (token.progress === minActiveProgress) {
       score += 34;
@@ -419,6 +404,9 @@ function buildBoardGrid() {
     emojiBadge.addEventListener("click", (e) => {
       e.stopPropagation();
       clearColorReaction(colorId);
+      if (colorId === getHumanPlayerColorId()) {
+        emojiButtons.forEach((btn) => btn.classList.remove("is-active"));
+      }
     });
     zone.appendChild(emojiBadge);
     baseEmojiElements.set(colorId, emojiBadge);
@@ -670,7 +658,7 @@ function finishTokenMove(token, player, rolledSix) {
 
   if (captured) {
     if (player.isBot) {
-      triggerBotCaptureReactions(player, capturedPlayers);
+      triggerBotCaptureReactions(player);
     } else {
       triggerHumanCaptureReactions(player, capturedPlayers);
     }
