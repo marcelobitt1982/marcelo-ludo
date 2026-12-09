@@ -343,30 +343,28 @@ select:focus {
   z-index: 25;
 }
 
-/* Emoji exibido no centro do tabuleiro (área de chegada) */
-.board-reaction {
+/* Emoji exibido dentro da caixinha (base) do jogador */
+.base-emoji-badge {
   position: absolute;
+  top: 6px;
   left: 50%;
-  top: 50%;
-  z-index: 35;
-  font-size: clamp(2.4rem, 9vw, 3.8rem);
+  z-index: 12;
+  font-size: clamp(1.35rem, 4.8vw, 2.05rem);
   line-height: 1;
-  padding: 10px 14px;
-  border-radius: 20px;
-  background: rgba(5, 9, 20, 0.92);
-  border: 2px solid var(--cyan-neon);
-  box-shadow:
-    0 0 26px rgba(0, 240, 255, 0.55),
-    0 10px 26px rgba(0, 0, 0, 0.75);
+  padding: 4px 7px;
+  border-radius: 12px;
+  background: rgba(5, 9, 20, 0.9);
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  box-shadow: 0 0 16px rgba(0, 0, 0, 0.65);
   opacity: 0;
-  transform: translate(-50%, -50%) scale(0.45);
+  transform: translateX(-50%) scale(0.5);
   pointer-events: none;
-  transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1.35, 0.36, 1);
+  transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1.35, 0.36, 1);
 }
 
-.board-reaction.is-visible {
+.base-emoji-badge.is-visible {
   opacity: 1;
-  transform: translate(-50%, -50%) scale(1);
+  transform: translateX(-50%) scale(1);
   pointer-events: auto;
   cursor: pointer;
 }

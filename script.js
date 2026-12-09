@@ -95,7 +95,6 @@ const boardEl = document.getElementById("board");
 const gridLayerEl = document.getElementById("gridLayer");
 const tokensLayerEl = document.getElementById("tokensLayer");
 const boardDiceLayerEl = document.getElementById("boardDiceLayer");
-const boardReactionEl = document.getElementById("boardReaction");
 const diceDockEl = document.getElementById("diceDock");
 const diceEl = document.getElementById("dice");
 const diceCubeEl = document.getElementById("diceCube");
@@ -114,13 +113,14 @@ let activePlayers = [];
 let tokens = [];
 let tokenElements = new Map();
 let basePctElements = new Map();
+let baseEmojiElements = new Map();
+let reactionTimeoutsByColor = new Map();
 let exitMissStreakByPlayer = new Map();
 let currentPlayerIdx = 0;
 let diceValue = null;
 let phase = "ROLL";
 let actionTimeout = null;
 let diceAnimFrame = null;
-let reactionTimeout = null;
 let movingTokenId = null;
 
 // Estado de arrastar/jogar o dado com o dedo
@@ -132,34 +132,91 @@ let dragCurrentY = 0;
 let dragStartTime = 0;
 let diceOnBoard = false;
 
-function clearReaction() {
-  if (reactionTimeout) {
-    clearTimeout(reactionTimeout);
-    reactionTimeout = null;
+function getHumanPlayerColorId() {
+  const human = activePlayers.find((p) => !p.isBot);
+  return human ? human.id : playerColorSelect.value;
+}
+
+function clearColorReaction(colorId) {
+  const existingTimer = reactionTimeoutsByColor.get(colorId);
+  if (existingTimer) {
+    clearTimeout(existingTimer);
+    reactionTimeoutsByColor.delete(colorId);
   }
-  if (boardReactionEl) {
-    boardReactionEl.classList.remove("is-visible");
-    boardReactionEl.textContent = "";
+  const badge = baseEmojiElements.get(colorId);
+  if (badge) {
+    badge.classList.remove("is-visible");
+    badge.textContent = "";
   }
+}
+
+function clearAllReactions() {
+  ["red", "green", "yellow", "blue"].forEach((colorId) => clearColorReaction(colorId));
   emojiButtons.forEach((btn) => btn.classList.remove("is-active"));
 }
 
-function showEmojiReaction(emoji, btnEl) {
-  if (!boardReactionEl) return;
-  if (reactionTimeout) {
-    clearTimeout(reactionTimeout);
-    reactionTimeout = null;
+function showEmojiInBase(colorId, emoji, durationMs = 3600) {
+  const badge = baseEmojiElements.get(colorId);
+  if (!badge) return;
+
+  const existingTimer = reactionTimeoutsByColor.get(colorId);
+  if (existingTimer) {
+    clearTimeout(existingTimer);
   }
 
+  badge.textContent = emoji;
+  badge.classList.add("is-visible");
+
+  const timer = setTimeout(() => {
+    clearColorReaction(colorId);
+    if (colorId === getHumanPlayerColorId()) {
+      emojiButtons.forEach((btn) => btn.classList.remove("is-active"));
+    }
+  }, durationMs);
+
+  reactionTimeoutsByColor.set(colorId, timer);
+}
+
+function handleHumanEmojiClick(emoji, btnEl) {
+  const myColorId = getHumanPlayerColorId();
   emojiButtons.forEach((btn) => btn.classList.remove("is-active"));
   if (btnEl) btnEl.classList.add("is-active");
+  showEmojiInBase(myColorId, emoji, 3800);
+}
 
-  boardReactionEl.textContent = emoji;
-  boardReactionEl.classList.add("is-visible");
+function triggerBotCaptureReactions(botPlayer, capturedPlayers) {
+  if (!botPlayer || !botPlayer.isBot) return;
 
-  reactionTimeout = setTimeout(() => {
-    clearReaction();
-  }, 3600);
+  // Robô comemora ao capturar
+  const botTaunts = ["😉", "😄", "😊"];
+  const botEmoji = botTaunts[Math.floor(Math.random() * botTaunts.length)];
+  setTimeout(() => {
+    showEmojiInBase(botPlayer.id, botEmoji, 3600);
+  }, 180);
+
+  // Se capturou peça do jogador humano, o humano pode reagir ou ver a reação do robô
+  const hitHuman = capturedPlayers.some((p) => !p.isBot);
+  if (hitHuman) {
+    const humanId = getHumanPlayerColorId();
+    const humanSad = ["😞", "😭", "😮"];
+    setTimeout(() => {
+      showEmojiInBase(humanId, humanSad[Math.floor(Math.random() * humanSad.length)], 3600);
+    }, 340);
+  }
+}
+
+function triggerHumanCaptureReactions(humanPlayer, capturedPlayers) {
+  if (!humanPlayer || humanPlayer.isBot) return;
+
+  // Quando você come a peça do robô, o robô manda reação na caixinha dele
+  const victimBot = capturedPlayers.find((p) => p.isBot);
+  if (victimBot) {
+    const botSad = ["😞", "😭", "😮", "😤"];
+    const emoji = botSad[Math.floor(Math.random() * botSad.length)];
+    setTimeout(() => {
+      showEmojiInBase(victimBot.id, emoji, 3800);
+    }, 220);
+  }
 }
 
 function clearTimers() {
@@ -295,6 +352,7 @@ function rollDiceForPlayer(player) {
 function buildBoardGrid() {
   gridLayerEl.innerHTML = "";
   basePctElements.clear();
+  baseEmojiElements.clear();
   const cellMap = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(null));
 
   for (let r = 0; r < BOARD_SIZE; r++) {
@@ -322,6 +380,16 @@ function buildBoardGrid() {
     pctBadge.textContent = "0%";
     zone.appendChild(pctBadge);
     basePctElements.set(colorId, pctBadge);
+
+    const emojiBadge = document.createElement("div");
+    emojiBadge.className = "base-emoji-badge";
+    emojiBadge.dataset.colorId = colorId;
+    emojiBadge.addEventListener("click", (e) => {
+      e.stopPropagation();
+      clearColorReaction(colorId);
+    });
+    zone.appendChild(emojiBadge);
+    baseEmojiElements.set(colorId, emojiBadge);
 
     gridLayerEl.appendChild(zone);
   });
@@ -534,21 +602,27 @@ function nextTurn(bonusRoll = false) {
 }
 
 function checkCapture(movedToken, movedPlayer) {
-  if (movedToken.progress < 0 || movedToken.progress >= TRACK_LENGTH) return false;
+  if (movedToken.progress < 0 || movedToken.progress >= TRACK_LENGTH) return [];
   const targetGlobalIdx = getGlobalTrackIndex(movedPlayer, movedToken.progress);
-  if (SAFE_INDICES.has(targetGlobalIdx)) return false;
+  if (SAFE_INDICES.has(targetGlobalIdx)) return [];
 
-  let capturedAny = false;
+  const capturedPlayers = [];
+  const seenIds = new Set();
+
   tokens.forEach((other) => {
     if (other.playerId === movedToken.playerId) return;
     if (other.progress < 0 || other.progress >= TRACK_LENGTH) return;
     const otherPlayer = activePlayers.find((p) => p.id === other.playerId);
     if (getGlobalTrackIndex(otherPlayer, other.progress) === targetGlobalIdx) {
       other.progress = -1;
-      capturedAny = true;
+      if (otherPlayer && !seenIds.has(otherPlayer.id)) {
+        seenIds.add(otherPlayer.id);
+        capturedPlayers.push(otherPlayer);
+      }
     }
   });
-  return capturedAny;
+
+  return capturedPlayers;
 }
 
 function checkWinner(player) {
@@ -558,8 +632,17 @@ function checkWinner(player) {
 }
 
 function finishTokenMove(token, player, rolledSix) {
-  const captured = checkCapture(token, player);
+  const capturedPlayers = checkCapture(token, player);
+  const captured = capturedPlayers.length > 0;
   movingTokenId = null;
+
+  if (captured) {
+    if (player.isBot) {
+      triggerBotCaptureReactions(player, capturedPlayers);
+    } else {
+      triggerHumanCaptureReactions(player, capturedPlayers);
+    }
+  }
 
   if (checkWinner(player)) {
     phase = "GAMEOVER";
@@ -902,7 +985,7 @@ function buildPlayersForSession() {
 
 function initGame() {
   clearTimers();
-  clearReaction();
+  clearAllReactions();
   returnDiceToDock();
   tokensLayerEl.innerHTML = "";
   tokenElements.clear();
@@ -957,15 +1040,9 @@ window.addEventListener("pointercancel", handleDicePointerUp);
 
 emojiButtons.forEach((btn) => {
   btn.addEventListener("click", () => {
-    showEmojiReaction(btn.dataset.emoji, btn);
+    handleHumanEmojiClick(btn.dataset.emoji, btn);
   });
 });
-
-if (boardReactionEl) {
-  boardReactionEl.addEventListener("click", () => {
-    clearReaction();
-  });
-}
 
 rollBtn.addEventListener("click", () => throwDiceOnBoard());
 diceEl.addEventListener("keydown", (e) => {
