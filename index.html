@@ -45,33 +45,33 @@
         </div>
       </div>
 
-      <!-- Leitor de música compacto no estilo neon -->
-      <div class="music-player-box" role="region" aria-label="Leitor de música">
+      <!-- Leitor de música com emojis na mesma linha -->
+      <div class="music-player-box" role="region" aria-label="Leitor de música e emojis">
         <audio id="bgMusic" preload="metadata" loop>
           <source src="audio/starwars-theme.mp3" type="audio/mpeg" />
         </audio>
 
-        <button id="playPauseBtn" class="music-play-btn is-paused" type="button" aria-label="Tocar ou pausar música">
-          <span class="music-play-icon">▶</span>
-          <span class="music-play-text">Tocar</span>
-        </button>
+        <div class="player-controls-group">
+          <button id="playPauseBtn" class="music-play-btn is-paused" type="button" aria-label="Tocar ou pausar música">
+            <span class="music-play-icon">▶</span>
+            <span class="music-play-text">Tocar</span>
+          </button>
 
-        
+          <button id="musicMuteBtn" class="music-sound-btn" type="button" aria-label="Ativar ou desativar som">
+            🔊 Som
+          </button>
+        </div>
 
-        <button id="musicMuteBtn" class="music-sound-btn" type="button" aria-label="Ativar ou desativar som">
-          🔊 Som
-        </button>
-      </div>
-
-      <div class="emoji-bar" aria-label="Reações rápidas com emojis">
-        <button type="button" class="emoji-btn" data-emoji="😄" title="Alegre">😄</button>
-        <button type="button" class="emoji-btn" data-emoji="😊" title="Sorrindo">😊</button>
-        <button type="button" class="emoji-btn" data-emoji="😉" title="Provocando">😉</button>
-        <button type="button" class="emoji-btn" data-emoji="🤔" title="Pensativo">🤔</button>
-        <button type="button" class="emoji-btn" data-emoji="😮" title="Surpreso">😮</button>
-        <button type="button" class="emoji-btn" data-emoji="😤" title="Irritado">😤</button>
-        <button type="button" class="emoji-btn" data-emoji="😞" title="Triste">😞</button>
-        <button type="button" class="emoji-btn" data-emoji="😭" title="Chorando">😭</button>
+        <div class="emoji-bar" aria-label="Reações rápidas com emojis">
+          <button type="button" class="emoji-btn" data-emoji="😄" title="Alegre">😄</button>
+          <button type="button" class="emoji-btn" data-emoji="😊" title="Sorrindo">😊</button>
+          <button type="button" class="emoji-btn" data-emoji="😉" title="Provocando">😉</button>
+          <button type="button" class="emoji-btn" data-emoji="🤔" title="Pensativo">🤔</button>
+          <button type="button" class="emoji-btn" data-emoji="😮" title="Surpreso">😮</button>
+          <button type="button" class="emoji-btn" data-emoji="😤" title="Irritado">😤</button>
+          <button type="button" class="emoji-btn" data-emoji="😞" title="Triste">😞</button>
+          <button type="button" class="emoji-btn" data-emoji="😭" title="Chorando">😭</button>
+        </div>
       </div>
     </header>
 
