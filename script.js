@@ -107,10 +107,13 @@ const colorSlotTextEl = document.getElementById("colorSlotText");
 const currentPlayerNameEl = document.getElementById("currentPlayerName");
 const turnCardEl = document.getElementById("turnCard");
 const statusMsgEl = document.getElementById("statusMsg");
+const progressPanelEl = document.getElementById("progressPanel");
 
 let activePlayers = [];
 let tokens = [];
 let tokenElements = new Map();
+let basePctElements = new Map();
+let exitMissStreakByPlayer = new Map();
 let currentPlayerIdx = 0;
 let diceValue = null;
 let phase = "ROLL";
@@ -199,19 +202,19 @@ function willCaptureAt(player, nextProgress) {
 
 function scoreBotMove(player, token, roll) {
   const nextProgress = token.progress === -1 && roll === 6 ? 0 : token.progress + roll;
-  let score = 0;
+  let score = Math.random() * 28;
 
   if (nextProgress === FINISH_STEP) score += 120;
   if (willCaptureAt(player, nextProgress)) score += 100;
-  if (token.progress === -1 && roll === 6) score += 80;
+  if (token.progress === -1 && roll === 6) score += 55;
 
   if (nextProgress >= 0 && nextProgress < TRACK_LENGTH) {
     const gIdx = getGlobalTrackIndex(player, nextProgress);
-    if (SAFE_INDICES.has(gIdx)) score += 35;
+    if (SAFE_INDICES.has(gIdx)) score += 30;
   }
 
   if (nextProgress >= TRACK_LENGTH) score += 45;
-  score += nextProgress;
+  score += nextProgress * 0.8;
   return score;
 }
 
@@ -230,8 +233,37 @@ function chooseBotToken(player, validTokens, roll) {
   return bestToken;
 }
 
+// Garante no máximo 5 tentativas com o dado na saída (quando todos os peões estão na base)
+function rollDiceForPlayer(player) {
+  const allInYard = tokens
+    .filter((t) => t.playerId === player.id)
+    .every((t) => t.progress === -1);
+
+  if (!allInYard) {
+    exitMissStreakByPlayer.set(player.id, 0);
+    return Math.floor(Math.random() * 6) + 1;
+  }
+
+  const misses = exitMissStreakByPlayer.get(player.id) || 0;
+  // Na 5ª tentativa (após 4 erros), garante 6 para sair da base
+  if (misses >= 4) {
+    exitMissStreakByPlayer.set(player.id, 0);
+    return 6;
+  }
+
+  const rolled = Math.floor(Math.random() * 6) + 1;
+  if (rolled === 6) {
+    exitMissStreakByPlayer.set(player.id, 0);
+  } else {
+    exitMissStreakByPlayer.set(player.id, misses + 1);
+  }
+
+  return rolled;
+}
+
 function buildBoardGrid() {
   gridLayerEl.innerHTML = "";
+  basePctElements.clear();
   const cellMap = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(null));
 
   for (let r = 0; r < BOARD_SIZE; r++) {
@@ -253,6 +285,13 @@ function buildBoardGrid() {
   ["red", "green", "yellow", "blue"].forEach((colorId) => {
     const zone = document.createElement("div");
     zone.className = `base-zone ${colorId}`;
+
+    const pctBadge = document.createElement("span");
+    pctBadge.className = "base-pct-badge";
+    pctBadge.textContent = "0%";
+    zone.appendChild(pctBadge);
+    basePctElements.set(colorId, pctBadge);
+
     gridLayerEl.appendChild(zone);
   });
 
@@ -288,6 +327,65 @@ function getGroupKey(player, token, r, c) {
     return `goal-${player.id}-${token.index}`;
   }
   return `${r},${c}`;
+}
+
+function calculatePlayerPercentage(playerId) {
+  const playerTokens = tokens.filter((t) => t.playerId === playerId);
+  const stepsPerToken = FINISH_STEP + 1;
+  const maxTotalSteps = stepsPerToken * 4;
+
+  const currentSteps = playerTokens.reduce((sum, t) => {
+    if (t.progress === -1) return sum;
+    return sum + (t.progress + 1);
+  }, 0);
+
+  return Math.min(100, Math.round((currentSteps / maxTotalSteps) * 100));
+}
+
+function updateBoardBasePercentages() {
+  const activeIds = new Set(activePlayers.map((p) => p.id));
+
+  basePctElements.forEach((badgeEl, colorId) => {
+    if (!activeIds.has(colorId)) {
+      badgeEl.style.display = "none";
+      return;
+    }
+    badgeEl.style.display = "inline-block";
+    badgeEl.textContent = `${calculatePlayerPercentage(colorId)}%`;
+  });
+}
+
+function renderProgressPanel() {
+  if (!progressPanelEl) return;
+
+  const rowsHtml = activePlayers
+    .map((player) => {
+      const pct = calculatePlayerPercentage(player.id);
+      const finishedCount = tokens.filter(
+        (t) => t.playerId === player.id && t.progress === FINISH_STEP
+      ).length;
+
+      return `
+        <div class="progress-row">
+          <div class="progress-row-header">
+            <span class="progress-player-info">
+              <span class="progress-dot" style="background: ${player.colorHex}; box-shadow: 0 0 8px ${player.colorHex};"></span>
+              <span>${player.name} (${finishedCount}/4)</span>
+            </span>
+            <span class="progress-pct" style="color: ${player.colorHex};">${pct}%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" style="width: ${pct}%; background: ${player.colorHex}; box-shadow: 0 0 10px ${player.colorHex};"></div>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  progressPanelEl.innerHTML = `
+    <div class="progress-title">Progresso até o final</div>
+    ${rowsHtml}
+  `;
 }
 
 function updateColorSlotBadge(currentPlayer) {
@@ -327,6 +425,8 @@ function render() {
   turnCardEl.style.borderLeftColor = currentPlayer.colorHex;
   syncDiceColorToPlayer(currentPlayer);
   updateColorSlotBadge(currentPlayer);
+  updateBoardBasePercentages();
+  renderProgressPanel();
 
   const movableIds = new Set();
   if (phase === "MOVE" && !currentPlayer.isBot && diceValue !== null) {
@@ -495,6 +595,7 @@ function moveToken(token) {
 
   if (token.progress === -1 && rolledSix) {
     token.progress = 0;
+    exitMissStreakByPlayer.set(player.id, 0);
     render();
     actionTimeout = setTimeout(() => {
       finishTokenMove(token, player, rolledSix);
@@ -597,7 +698,7 @@ function throwDiceOnBoard(customTargetPos = null, flickVelocity = null) {
   diceEl.classList.add("is-airborne");
   diceOnBoard = true;
 
-  const finalResult = Math.floor(Math.random() * 6) + 1;
+  const finalResult = rollDiceForPlayer(activePlayer);
   const targetRot = FACE_ROTATIONS[finalResult];
   const spinTurnsX = (Math.floor(Math.random() * 2) + 2) * 360 * (Math.random() > 0.5 ? 1 : -1);
   const spinTurnsY = (Math.floor(Math.random() * 2) + 2) * 360 * (Math.random() > 0.5 ? 1 : -1);
@@ -761,26 +862,33 @@ function buildPlayersForSession() {
   const chosenConfig =
     PLAYERS_CONFIG.find((p) => p.id === chosenColorId) || PLAYERS_CONFIG[0];
   const mode = gameModeSelect.value;
+  const startIdx = PLAYERS_CONFIG.findIndex((p) => p.id === chosenConfig.id);
 
-  if (mode === "bot") {
-    const startIdx = PLAYERS_CONFIG.findIndex((p) => p.id === chosenConfig.id);
-    const opponentConfig = PLAYERS_CONFIG[(startIdx + 2) % PLAYERS_CONFIG.length];
-    return [
-      {
-        ...chosenConfig,
-        name: "Marcelo",
-        isBot: false
-      },
-      {
-        ...opponentConfig,
-        name: "Robô",
-        isBot: true
+  // Modos Solo contra 1, 2 ou 3 Robôs
+  if (mode.startsWith("bot")) {
+    const botCount = Number(mode.replace("bot", "")) || 1;
+    const totalPlayers = botCount + 1;
+    const ordered = [];
+
+    if (totalPlayers === 2) {
+      // 1 robô fica na diagonal oposta
+      ordered.push(PLAYERS_CONFIG[startIdx]);
+      ordered.push(PLAYERS_CONFIG[(startIdx + 2) % PLAYERS_CONFIG.length]);
+    } else {
+      for (let i = 0; i < totalPlayers; i++) {
+        ordered.push(PLAYERS_CONFIG[(startIdx + i) % PLAYERS_CONFIG.length]);
       }
-    ];
+    }
+
+    return ordered.map((p, i) => ({
+      ...p,
+      name: i === 0 ? "Marcelo" : botCount === 1 ? "Robô" : `Robô ${i}`,
+      isBot: i > 0
+    }));
   }
 
+  // Modos locais entre jogadores humanos
   const count = Number(mode);
-  const startIdx = PLAYERS_CONFIG.findIndex((p) => p.id === chosenConfig.id);
   const ordered = [];
 
   if (count === 2) {
@@ -804,11 +912,13 @@ function initGame() {
   returnDiceToDock();
   tokensLayerEl.innerHTML = "";
   tokenElements.clear();
+  exitMissStreakByPlayer.clear();
 
   activePlayers = buildPlayersForSession();
 
   tokens = [];
   activePlayers.forEach((player) => {
+    exitMissStreakByPlayer.set(player.id, 0);
     for (let i = 0; i < 4; i++) {
       tokens.push({
         id: `${player.id}-${i}`,

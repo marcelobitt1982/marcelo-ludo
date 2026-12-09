@@ -30,7 +30,9 @@
         </select>
 
         <select id="gameMode" aria-label="Modo de jogo">
-          <option value="bot" selected>Solo vs Robô</option>
+          <option value="bot1" selected>Solo vs 1 Robô</option>
+          <option value="bot2">Solo vs 2 Robôs</option>
+          <option value="bot3">Solo vs 3 Robôs</option>
           <option value="2">2 Jogadores</option>
           <option value="3">3 Jogadores</option>
           <option value="4">4 Jogadores</option>
@@ -81,6 +83,9 @@
         </div>
 
         <p id="statusMsg" class="status-msg">Arraste o dado para o tabuleiro ou toque em "Rolar Dado".</p>
+
+        <!-- Progresso de cada jogador até o final -->
+        <div id="progressPanel" class="progress-panel" aria-label="Progresso dos jogadores até o final"></div>
 
         <details class="legend">
           <summary>Regras rápidas</summary>
