@@ -44,6 +44,17 @@
           <span id="colorSlotText" class="color-slot-text">Vermelho Marcelo</span>
         </div>
       </div>
+
+      <div class="emoji-bar" aria-label="Reações rápidas com emojis">
+        <button type="button" class="emoji-btn" data-emoji="😄" title="Alegre">😄</button>
+        <button type="button" class="emoji-btn" data-emoji="😊" title="Sorrindo">😊</button>
+        <button type="button" class="emoji-btn" data-emoji="😉" title="Provocando">😉</button>
+        <button type="button" class="emoji-btn" data-emoji="🤔" title="Pensativo">🤔</button>
+        <button type="button" class="emoji-btn" data-emoji="😮" title="Surpreso">😮</button>
+        <button type="button" class="emoji-btn" data-emoji="😤" title="Irritado">😤</button>
+        <button type="button" class="emoji-btn" data-emoji="😞" title="Triste">😞</button>
+        <button type="button" class="emoji-btn" data-emoji="😭" title="Chorando">😭</button>
+      </div>
     </header>
 
     <section class="game-layout">
@@ -53,6 +64,8 @@
           <div id="tokensLayer" class="tokens-layer"></div>
           <!-- Camada onde o dado 3D cai quando é lançado no tabuleiro -->
           <div id="boardDiceLayer" class="board-dice-layer" aria-hidden="true"></div>
+          <!-- Reação de emoji exibida no centro do tabuleiro -->
+          <div id="boardReaction" class="board-reaction" aria-live="polite"></div>
         </div>
       </div>
 
@@ -83,9 +96,6 @@
         </div>
 
         <p id="statusMsg" class="status-msg">Arraste o dado para o tabuleiro ou toque em "Rolar Dado".</p>
-
-        <!-- Progresso de cada jogador até o final -->
-        <div id="progressPanel" class="progress-panel" aria-label="Progresso dos jogadores até o final"></div>
 
         <details class="legend">
           <summary>Regras rápidas</summary>

@@ -95,6 +95,7 @@ const boardEl = document.getElementById("board");
 const gridLayerEl = document.getElementById("gridLayer");
 const tokensLayerEl = document.getElementById("tokensLayer");
 const boardDiceLayerEl = document.getElementById("boardDiceLayer");
+const boardReactionEl = document.getElementById("boardReaction");
 const diceDockEl = document.getElementById("diceDock");
 const diceEl = document.getElementById("dice");
 const diceCubeEl = document.getElementById("diceCube");
@@ -107,7 +108,7 @@ const colorSlotTextEl = document.getElementById("colorSlotText");
 const currentPlayerNameEl = document.getElementById("currentPlayerName");
 const turnCardEl = document.getElementById("turnCard");
 const statusMsgEl = document.getElementById("statusMsg");
-const progressPanelEl = document.getElementById("progressPanel");
+const emojiButtons = Array.from(document.querySelectorAll(".emoji-btn"));
 
 let activePlayers = [];
 let tokens = [];
@@ -119,6 +120,7 @@ let diceValue = null;
 let phase = "ROLL";
 let actionTimeout = null;
 let diceAnimFrame = null;
+let reactionTimeout = null;
 let movingTokenId = null;
 
 // Estado de arrastar/jogar o dado com o dedo
@@ -129,6 +131,36 @@ let dragCurrentX = 0;
 let dragCurrentY = 0;
 let dragStartTime = 0;
 let diceOnBoard = false;
+
+function clearReaction() {
+  if (reactionTimeout) {
+    clearTimeout(reactionTimeout);
+    reactionTimeout = null;
+  }
+  if (boardReactionEl) {
+    boardReactionEl.classList.remove("is-visible");
+    boardReactionEl.textContent = "";
+  }
+  emojiButtons.forEach((btn) => btn.classList.remove("is-active"));
+}
+
+function showEmojiReaction(emoji, btnEl) {
+  if (!boardReactionEl) return;
+  if (reactionTimeout) {
+    clearTimeout(reactionTimeout);
+    reactionTimeout = null;
+  }
+
+  emojiButtons.forEach((btn) => btn.classList.remove("is-active"));
+  if (btnEl) btnEl.classList.add("is-active");
+
+  boardReactionEl.textContent = emoji;
+  boardReactionEl.classList.add("is-visible");
+
+  reactionTimeout = setTimeout(() => {
+    clearReaction();
+  }, 3600);
+}
 
 function clearTimers() {
   if (actionTimeout) {
@@ -245,7 +277,6 @@ function rollDiceForPlayer(player) {
   }
 
   const misses = exitMissStreakByPlayer.get(player.id) || 0;
-  // Na 5ª tentativa (após 4 erros), garante 6 para sair da base
   if (misses >= 4) {
     exitMissStreakByPlayer.set(player.id, 0);
     return 6;
@@ -355,39 +386,6 @@ function updateBoardBasePercentages() {
   });
 }
 
-function renderProgressPanel() {
-  if (!progressPanelEl) return;
-
-  const rowsHtml = activePlayers
-    .map((player) => {
-      const pct = calculatePlayerPercentage(player.id);
-      const finishedCount = tokens.filter(
-        (t) => t.playerId === player.id && t.progress === FINISH_STEP
-      ).length;
-
-      return `
-        <div class="progress-row">
-          <div class="progress-row-header">
-            <span class="progress-player-info">
-              <span class="progress-dot" style="background: ${player.colorHex}; box-shadow: 0 0 8px ${player.colorHex};"></span>
-              <span>${player.name} (${finishedCount}/4)</span>
-            </span>
-            <span class="progress-pct" style="color: ${player.colorHex};">${pct}%</span>
-          </div>
-          <div class="progress-track">
-            <div class="progress-fill" style="width: ${pct}%; background: ${player.colorHex}; box-shadow: 0 0 10px ${player.colorHex};"></div>
-          </div>
-        </div>
-      `;
-    })
-    .join("");
-
-  progressPanelEl.innerHTML = `
-    <div class="progress-title">Progresso até o final</div>
-    ${rowsHtml}
-  `;
-}
-
 function updateColorSlotBadge(currentPlayer) {
   const chosenColorId = playerColorSelect.value;
   const chosenConfig =
@@ -426,7 +424,6 @@ function render() {
   syncDiceColorToPlayer(currentPlayer);
   updateColorSlotBadge(currentPlayer);
   updateBoardBasePercentages();
-  renderProgressPanel();
 
   const movableIds = new Set();
   if (phase === "MOVE" && !currentPlayer.isBot && diceValue !== null) {
@@ -625,7 +622,6 @@ function onDiceRollComplete(rolledResult) {
     (t) => t.playerId === player.id && canTokenMove(t, diceValue)
   );
 
-  // Aguarda 1 segundo após o dado parar antes de agir ou avançar
   actionTimeout = setTimeout(() => {
     if (validTokens.length === 0) {
       if (!player.isBot) {
@@ -864,14 +860,12 @@ function buildPlayersForSession() {
   const mode = gameModeSelect.value;
   const startIdx = PLAYERS_CONFIG.findIndex((p) => p.id === chosenConfig.id);
 
-  // Modos Solo contra 1, 2 ou 3 Robôs
   if (mode.startsWith("bot")) {
     const botCount = Number(mode.replace("bot", "")) || 1;
     const totalPlayers = botCount + 1;
     const ordered = [];
 
     if (totalPlayers === 2) {
-      // 1 robô fica na diagonal oposta
       ordered.push(PLAYERS_CONFIG[startIdx]);
       ordered.push(PLAYERS_CONFIG[(startIdx + 2) % PLAYERS_CONFIG.length]);
     } else {
@@ -887,7 +881,6 @@ function buildPlayersForSession() {
     }));
   }
 
-  // Modos locais entre jogadores humanos
   const count = Number(mode);
   const ordered = [];
 
@@ -909,6 +902,7 @@ function buildPlayersForSession() {
 
 function initGame() {
   clearTimers();
+  clearReaction();
   returnDiceToDock();
   tokensLayerEl.innerHTML = "";
   tokenElements.clear();
@@ -960,6 +954,18 @@ diceEl.addEventListener("pointerdown", handleDicePointerDown);
 window.addEventListener("pointermove", handleDicePointerMove);
 window.addEventListener("pointerup", handleDicePointerUp);
 window.addEventListener("pointercancel", handleDicePointerUp);
+
+emojiButtons.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    showEmojiReaction(btn.dataset.emoji, btn);
+  });
+});
+
+if (boardReactionEl) {
+  boardReactionEl.addEventListener("click", () => {
+    clearReaction();
+  });
+}
 
 rollBtn.addEventListener("click", () => throwDiceOnBoard());
 diceEl.addEventListener("keydown", (e) => {
