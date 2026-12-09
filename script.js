@@ -187,14 +187,12 @@ function handleHumanEmojiClick(emoji, btnEl) {
 function triggerBotCaptureReactions(botPlayer, capturedPlayers) {
   if (!botPlayer || !botPlayer.isBot) return;
 
-  // Robô comemora ao capturar
   const botTaunts = ["😉", "😄", "😊"];
   const botEmoji = botTaunts[Math.floor(Math.random() * botTaunts.length)];
   setTimeout(() => {
     showEmojiInBase(botPlayer.id, botEmoji, 3600);
   }, 180);
 
-  // Se capturou peça do jogador humano, o humano pode reagir ou ver a reação do robô
   const hitHuman = capturedPlayers.some((p) => !p.isBot);
   if (hitHuman) {
     const humanId = getHumanPlayerColorId();
@@ -208,7 +206,6 @@ function triggerBotCaptureReactions(botPlayer, capturedPlayers) {
 function triggerHumanCaptureReactions(humanPlayer, capturedPlayers) {
   if (!humanPlayer || humanPlayer.isBot) return;
 
-  // Quando você come a peça do robô, o robô manda reação na caixinha dele
   const victimBot = capturedPlayers.find((p) => p.isBot);
   if (victimBot) {
     const botSad = ["😞", "😭", "😮", "😤"];
@@ -290,20 +287,55 @@ function willCaptureAt(player, nextProgress) {
 }
 
 function scoreBotMove(player, token, roll) {
+  const myTokens = tokens.filter((t) => t.playerId === player.id);
+  const activeOnBoard = myTokens.filter((t) => t.progress >= 0 && t.progress < FINISH_STEP);
+  const minActiveProgress = activeOnBoard.length
+    ? Math.min(...activeOnBoard.map((t) => t.progress))
+    : 0;
+
   const nextProgress = token.progress === -1 && roll === 6 ? 0 : token.progress + roll;
-  let score = Math.random() * 28;
+  let score = Math.random() * 18;
 
-  if (nextProgress === FINISH_STEP) score += 120;
-  if (willCaptureAt(player, nextProgress)) score += 100;
-  if (token.progress === -1 && roll === 6) score += 55;
+  // 1. Chegar à zona final ou capturar peça inimiga são prioridades altas
+  if (nextProgress === FINISH_STEP) score += 130;
+  if (willCaptureAt(player, nextProgress)) score += 110;
 
-  if (nextProgress >= 0 && nextProgress < TRACK_LENGTH) {
-    const gIdx = getGlobalTrackIndex(player, nextProgress);
-    if (SAFE_INDICES.has(gIdx)) score += 30;
+  // 2. Tirar outra peça da base quando sai 6 para ter várias peças dando a volta juntas
+  if (token.progress === -1 && roll === 6) {
+    if (activeOnBoard.length === 0) {
+      score += 95;
+    } else if (activeOnBoard.length < 3) {
+      score += 105;
+    } else {
+      score += 45;
+    }
   }
 
-  if (nextProgress >= TRACK_LENGTH) score += 45;
-  score += nextProgress * 0.8;
+  // 3. Segurança na pista
+  if (nextProgress >= 0 && nextProgress < TRACK_LENGTH) {
+    const gIdx = getGlobalTrackIndex(player, nextProgress);
+    if (SAFE_INDICES.has(gIdx)) score += 32;
+  }
+
+  // 4. Reta final segura (homeLane)
+  if (nextProgress >= TRACK_LENGTH && token.progress < TRACK_LENGTH) {
+    score += 55;
+  } else if (nextProgress >= TRACK_LENGTH) {
+    score += 38;
+  }
+
+  // 5. Evita empurrar apenas 1 peça disparada na frente enquanto outras ficam paradas:
+  // dá bônus extra para mover a peça mais atrasada em jogo
+  if (token.progress >= 0 && token.progress < FINISH_STEP) {
+    if (token.progress === minActiveProgress) {
+      score += 34;
+    }
+    if (activeOnBoard.length >= 2 && token.progress > minActiveProgress + 10) {
+      score -= 14;
+    }
+    score += nextProgress * 0.45;
+  }
+
   return score;
 }
 
