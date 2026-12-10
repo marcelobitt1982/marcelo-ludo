@@ -1088,7 +1088,7 @@ function syncMusicUI() {
     const iconEl = playPauseBtnEl.querySelector(".music-play-icon");
     const textEl = playPauseBtnEl.querySelector(".music-play-text");
     if (iconEl) iconEl.textContent = isPaused ? "▶" : "❚❚";
-    if (textEl) textEl.textContent = isPaused ? "Tocar" : "Pausar";
+    if (textEl) textEl.textContent = isPaused ? "MUSIC" : "Pausar";
     playPauseBtnEl.classList.toggle("is-paused", isPaused);
   }
 
